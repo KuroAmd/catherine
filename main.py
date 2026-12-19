@@ -410,5 +410,5 @@ async def Shutdown(ctx):
 
 if __name__ == "__main__":
     if not TOKEN:
-        raise RuntimeError("DISCORD_TOKEN is not set in .env or environment variables.")
+        raise RuntimeError("DISCORD_TOKEN environment variable is not set.")
     bot.run(TOKEN)

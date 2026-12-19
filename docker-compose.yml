@@ -1,0 +1,18 @@
+services:
+  catherine:
+    build: .
+    container_name: catherine-bot
+    restart: unless-stopped
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN}
+      GUILD_ID: ${GUILD_ID:-0}
+      OWNER_IDS: ${OWNER_IDS:-}
+      TRANSLATE_API_KEY: ${TRANSLATE_API_KEY:-}
+      EXCHANGERATE_API_KEY: ${EXCHANGERATE_API_KEY:-}
+      WOLFRAM_APP_ID: ${WOLFRAM_APP_ID:-}
+      LOG_CHANNEL_ID: ${LOG_CHANNEL_ID:-0}
+      SPECIAL_USER_ID: ${SPECIAL_USER_ID:-0}
+      DB_PATH: /app/data/soulworker.db
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
