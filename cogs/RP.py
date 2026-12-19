@@ -41,14 +41,17 @@ RP_ACTIONS: dict[str, tuple[str, discord.Color, tuple[str, ...], Optional[str], 
 
 
 class Roleplay(commands.Cog):
-    """Roleplay and social GIF commands using nekos.best, waifu.pics, otakugifs, and purrbot fallbacks."""
+    """Roleplay and social GIF commands using nekos.best, otakugifs, and purrbot fallbacks."""
 
     def __init__(self, bot):
         self.bot = bot
         self.session: Optional[aiohttp.ClientSession] = None
 
     async def cog_load(self):
-        self.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8))
+        self.session = aiohttp.ClientSession(
+            headers={"Accept-Encoding": "gzip, deflate"},
+            timeout=aiohttp.ClientTimeout(total=8),
+        )
 
     async def cog_unload(self):
         if self.session and not self.session.closed:
@@ -56,7 +59,6 @@ class Roleplay(commands.Cog):
 
     async def _fetch_gif(self, action: str) -> Optional[str]:
         meta = RP_ACTIONS.get(action)
-        waifu_cat = meta[3] if meta else action
         nekos_cat = meta[4] if meta else action
 
         # 1. nekos.best v2
@@ -71,18 +73,7 @@ class Roleplay(commands.Cog):
             except Exception:
                 pass
 
-        # 2. waifu.pics SFW
-        if waifu_cat:
-            try:
-                async with self.session.get(f"https://api.waifu.pics/sfw/{waifu_cat}") as resp:
-                    if resp.status == 200:
-                        data = await resp.json()
-                        if data.get("url"):
-                            return data["url"]
-            except Exception:
-                pass
-
-        # 3. otakugifs.xyz
+        # 2. otakugifs.xyz
         try:
             async with self.session.get(f"https://api.otakugifs.xyz/gif?reaction={action}") as resp:
                 if resp.status == 200:
@@ -92,7 +83,7 @@ class Roleplay(commands.Cog):
         except Exception:
             pass
 
-        # 4. purrbot.site v2
+        # 3. purrbot.site v2
         try:
             async with self.session.get(f"https://api.purrbot.site/v2/img/sfw/{action}/gif") as resp:
                 if resp.status == 200:

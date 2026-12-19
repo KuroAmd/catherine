@@ -1,5 +1,7 @@
+import io
+import re
 import urllib.parse
-from typing import Literal, Optional
+from typing import Optional
 
 import aiohttp
 import discord
@@ -8,18 +10,19 @@ from discord.ext import commands
 
 
 class Media(commands.Cog):
-    """Media & fun APIs: cat/dog images, animal facts, memes, number facts, anime lookup, wasted overlay, and quotes."""
+    """Media & fun APIs: cat/dog images, animal facts, memes, AniList anime search, wasted overlay, and quotes."""
 
     CAT_API = "https://api.thecatapi.com/v1/images/search"
     DOG_API = "https://dog.ceo/api/breeds/image/random"
     ANIMALS = ("dog", "cat", "panda", "fox", "bird", "koala", "kangaroo", "red_panda", "raccoon")
+    HEADERS = {"Accept-Encoding": "gzip, deflate", "User-Agent": "CatherineBot/2.0 (discord.py)"}
 
     def __init__(self, bot):
         self.bot = bot
         self.session: Optional[aiohttp.ClientSession] = None
 
     async def cog_load(self):
-        self.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10))
+        self.session = aiohttp.ClientSession(headers=self.HEADERS, timeout=aiohttp.ClientTimeout(total=10))
 
     async def cog_unload(self):
         if self.session and not self.session.closed:
@@ -111,66 +114,53 @@ class Media(commands.Cog):
         embed.set_footer(text=f"r/{data.get('subreddit', 'memes')} • 👍 {data.get('ups', 0)}")
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="facts", aliases=["numbersfact"], description="Get a trivia/math/date/year fact about a number")
-    @app_commands.describe(number="Number or 'random'", category="Fact type")
-    async def facts(
-        self,
-        ctx: commands.Context,
-        number: str = "random",
-        category: Literal["trivia", "math", "date", "year"] = "trivia",
-    ):
-        if ctx.interaction:
-            await ctx.defer()
-        url = f"http://numbersapi.com/{urllib.parse.quote(number)}/{category}"
-        try:
-            async with self.session.get(url) as resp:
-                if resp.status != 200:
-                    await ctx.send("Numbers API returned an error.")
-                    return
-                text = await resp.text()
-        except Exception:
-            await ctx.send("Numbers API request failed.")
-            return
-        embed = discord.Embed(
-            title=f"🔢 {category.title()} Fact",
-            description=text[:4000],
-            color=discord.Color.blue(),
-        )
-        await ctx.send(embed=embed)
-
-    @commands.hybrid_command(name="anime", aliases=["انيمي", "انیمه"], description="Search anime info via Jikan (MyAnimeList)")
+    @commands.hybrid_command(name="anime", aliases=["انيمي", "انیمه"], description="Search anime info via AniList GraphQL API")
     @app_commands.describe(query="Anime title to search")
     async def anime(self, ctx: commands.Context, *, query: str):
         if ctx.interaction:
             await ctx.defer()
+        gql = """
+        query ($search: String) {
+          Media(search: $search, type: ANIME) {
+            title { romaji english }
+            siteUrl
+            description(asHtml: false)
+            averageScore
+            episodes
+            status
+            coverImage { large }
+          }
+        }
+        """
         try:
-            async with self.session.get("https://api.jikan.moe/v4/anime", params={"q": query, "limit": 1}) as resp:
+            async with self.session.post(
+                "https://graphql.anilist.co",
+                json={"query": gql, "variables": {"search": query}},
+            ) as resp:
                 if resp.status != 200:
-                    await ctx.send("Jikan API returned an error.")
+                    await ctx.send(f"No anime found for `{query}`.")
                     return
                 data = await resp.json()
         except Exception:
-            await ctx.send("Anime search failed.")
+            await ctx.send("AniList API request failed.")
             return
-        items = data.get("data", [])
-        if not items:
+
+        media = (data.get("data") or {}).get("Media")
+        if not media:
             await ctx.send(f"No anime found for `{query}`.")
             return
-        a = items[0]
-        synopsis = (a.get("synopsis") or "No synopsis available.")[:800]
-        embed = discord.Embed(
-            title=a.get("title", query)[:256],
-            url=a.get("url"),
-            description=synopsis,
-            color=discord.Color.purple(),
-        )
-        img = ((a.get("images") or {}).get("jpg") or {}).get("image_url")
+
+        title = (media.get("title") or {}).get("english") or (media.get("title") or {}).get("romaji") or query
+        desc = re.sub(r"<[^>]+>", "", media.get("description") or "No synopsis available.")[:800]
+        score = f"{media['averageScore']}/100" if media.get("averageScore") else "N/A"
+        embed = discord.Embed(title=title[:256], url=media.get("siteUrl"), description=desc, color=discord.Color.purple())
+        img = (media.get("coverImage") or {}).get("large")
         if img:
             embed.set_thumbnail(url=img)
-        embed.add_field(name="Score", value=str(a.get("score") or "N/A"), inline=True)
-        embed.add_field(name="Episodes", value=str(a.get("episodes") or "N/A"), inline=True)
-        embed.add_field(name="Status", value=str(a.get("status") or "N/A"), inline=True)
-        embed.set_footer(text="Powered by Jikan / MyAnimeList API")
+        embed.add_field(name="Score", value=score, inline=True)
+        embed.add_field(name="Episodes", value=str(media.get("episodes") or "N/A"), inline=True)
+        embed.add_field(name="Status", value=str(media.get("status") or "N/A").title(), inline=True)
+        embed.set_footer(text="Powered by AniList GraphQL API")
         await ctx.send(embed=embed)
 
     @commands.hybrid_command(name="wasted", aliases=["انتهی", "بوري"], description="Apply a GTA Wasted overlay to a user's avatar")
@@ -186,7 +176,6 @@ class Media(commands.Cog):
                 if resp.status != 200:
                     await ctx.send("Couldn't generate wasted image right now.")
                     return
-                import io
                 data = io.BytesIO(await resp.read())
                 await ctx.send(file=discord.File(data, filename="wasted.png"))
         except Exception:

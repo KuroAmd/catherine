@@ -1,71 +1,74 @@
+import time
+
 import discord
 from discord import app_commands
 from discord.ext import commands
+
 from database.database import db
 
 
 class Leveling(commands.Cog):
-    """XP and leveling system: earn XP by chatting, check your level and leaderboard."""
+    """XP and leveling system with spam cooldown and leaderboard."""
+
+    XP_PER_MESSAGE = 5
+    XP_COOLDOWN_SECONDS = 30
 
     def __init__(self, bot):
         self.bot = bot
+        self._last_xp: dict[int, float] = {}
 
-    def _level_from_xp(self, xp: int) -> int:
-        return int(xp ** 0.5) + 1  # simple sqrt-based leveling
+    @staticmethod
+    def _level_from_xp(xp: int) -> int:
+        return int(xp ** 0.5) + 1
 
-    @commands.command(name="level", aliases=["rank"])
-    async def level_prefix(self, ctx, user: discord.User = None):
-        """Check your level and XP."""
+    @commands.hybrid_command(name="level", aliases=["rank"], description="Check level and XP")
+    @app_commands.describe(user="User to inspect (defaults to you)")
+    async def level(self, ctx: commands.Context, user: discord.User = None):
         target = user or ctx.author
         await db.create_user(target.id, str(target))
-        user_data = await db.get_user(target.id)
-        if not user_data:
-            await ctx.send("Could not fetch user data.")
+        data = await db.get_user(target.id)
+        xp = data.get("xp", 0) if data else 0
+        lvl = data.get("level", 1) if data else 1
+        await ctx.send(f"{target.mention} is **Level {lvl}** with **{xp:,} XP**.")
+
+    @commands.hybrid_command(name="topusers", aliases=["lb"], description="View top users by XP and level")
+    @app_commands.describe(limit="Number of top users to show (1-25)")
+    async def topusers(self, ctx: commands.Context, limit: int = 10):
+        limit = max(1, min(25, limit))
+        async with db._conn.execute(
+            "SELECT username, xp, level FROM users ORDER BY xp DESC LIMIT ?",
+            (limit,),
+        ) as cursor:
+            rows = await cursor.fetchall()
+        if not rows:
+            await ctx.send("No XP data yet.")
             return
-        xp = user_data.get("xp", 0)
-        level = user_data.get("level", 1)
-        await ctx.send(f"{target.mention} is level **{level}** with **{xp} XP**.")
-
-    @app_commands.command(name="level", description="Check your level and XP")
-    @app_commands.describe(user="User to check level for")
-    async def level_slash(self, interaction: discord.Interaction, user: discord.User = None):
-        """Slash command: check level."""
-        target = user or interaction.user
-        await db.create_user(target.id, str(target))
-        user_data = await db.get_user(target.id)
-        if not user_data:
-            await interaction.response.send_message("Could not fetch user data.", ephemeral=True)
-            return
-        xp = user_data.get("xp", 0)
-        level = user_data.get("level", 1)
-        await interaction.response.send_message(f"{target.mention} is level **{level}** with **{xp} XP**.")
-
-    @commands.command(name="topusers", aliases=["lb"])
-    async def leaderboard_prefix(self, ctx):
-        """Top 10 users by level/XP."""
-        # Fetch all users for this guild is complex without guild column;
-        # we show global top 10 for simplicity.
-        await ctx.send("Leaderboard feature requires per-guild user tracking. Use `s.level` to check your own level.")
-
-    @app_commands.command(name="topusers", description="Top users by level")
-    async def leaderboard_slash(self, interaction: discord.Interaction):
-        """Slash command: leaderboard."""
-        await interaction.response.send_message("Leaderboard feature requires per-guild user tracking. Use `/level` to check your own level.", ephemeral=True)
+        lines = [
+            f"**{i}.** {row['username']} — Lv.**{row['level']}** (`{row['xp']:,}` XP)"
+            for i, row in enumerate(rows, 1)
+        ]
+        embed = discord.Embed(title="⭐ XP Leaderboard", description="\n".join(lines), color=discord.Color.blue())
+        await ctx.send(embed=embed)
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
-        """Award XP for each message (non-bot, non-command)."""
-        if message.author.bot:
+        if message.author.bot or not message.guild or db._conn is None:
             return
-        if not message.guild:
+        now = time.monotonic()
+        if now - self._last_xp.get(message.author.id, 0.0) < self.XP_COOLDOWN_SECONDS:
             return
+        self._last_xp[message.author.id] = now
+
         await db.create_user(message.author.id, str(message.author))
-        user_data = await db.get_user(message.author.id)
-        if not user_data:
+        data = await db.get_user(message.author.id)
+        if not data:
             return
-        new_xp = user_data.get("xp", 0) + 5
+        new_xp = data.get("xp", 0) + self.XP_PER_MESSAGE
         new_level = self._level_from_xp(new_xp)
-        await db._conn.execute("UPDATE users SET xp=?, level=? WHERE id=?", (new_xp, new_level, message.author.id))
+        await db._conn.execute(
+            "UPDATE users SET xp=?, level=? WHERE id=?",
+            (new_xp, new_level, message.author.id),
+        )
         await db._conn.commit()
 
 

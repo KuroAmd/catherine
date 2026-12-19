@@ -1,120 +1,86 @@
+import random
+from datetime import datetime, timedelta, timezone
+
 import discord
 from discord import app_commands
 from discord.ext import commands
+
 from database.database import db
-import random
-from datetime import datetime, timedelta
 
 
 class Economy(commands.Cog):
-    """Economy and leveling system."""
+    """Economy system: balance, daily rewards, work, and leaderboard."""
+
+    DAILY_AMOUNT = 500
+    DAILY_COOLDOWN = timedelta(hours=24)
 
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(name="balance", description="Check your balance")
-    async def balance_slash(self, interaction: discord.Interaction):
-        await interaction.response.defer(thinking=True)
-        user = await db.get_user(interaction.user.id)
-        balance = user["balance"] if user else 0
-        embed = discord.Embed(title="💰 Balance", color=discord.Color.gold())
-        embed.add_field(name="Balance", value=f"**{balance} coins**", inline=False)
-        await interaction.followup.send(embed=embed, ephemeral=True)
-
-    @commands.command(name="balance", aliases=["bal"])
-    async def balance_prefix(self, ctx):
-        user = await db.get_user(ctx.author.id)
-        balance = user["balance"] if user else 0
-        embed = discord.Embed(title="💰 Balance", color=discord.Color.gold())
-        embed.add_field(name="Balance", value=f"**{balance} coins**", inline=False)
+    @commands.hybrid_command(name="balance", aliases=["bal"], description="Check your coin balance")
+    async def balance(self, ctx: commands.Context, user: discord.User = None):
+        target = user or ctx.author
+        data = await db.get_user(target.id)
+        bal = data["balance"] if data else 0
+        embed = discord.Embed(title=f"💰 {target.display_name}'s Balance", color=discord.Color.gold())
+        embed.add_field(name="Coins", value=f"**{bal:,}**", inline=False)
         await ctx.send(embed=embed)
 
-    @app_commands.command(name="daily", description="Claim daily reward")
-    async def daily_slash(self, interaction: discord.Interaction):
-        await interaction.response.defer(thinking=True)
-        user = await db.get_user(interaction.user.id)
-        now = datetime.utcnow()
-        last_daily = user["last_daily"] if user else None
-
-        if last_daily:
-            last = last_daily.replace(tzinfo=None) if hasattr(last_daily, 'replace') else last_daily
-            if now - last < timedelta(hours=24):
-                remaining = timedelta(hours=24) - (now - last)
-                hours = int(remaining.total_seconds() / 3600)
-                minutes = int((remaining.total_seconds() % 3600) / 60)
-                await interaction.followup.send(f"Daily already claimed! Try again in {hours}h {minutes}m.", ephemeral=True)
-                return
-
-        amount = 500
-        await db.create_user(interaction.user.id, interaction.user.name)
-        await db.update_balance(interaction.user.id, amount)
-        await interaction.followup.send(f"Claimed daily reward of **{amount} coins**!", ephemeral=True)
-
-    @commands.command(name="daily")
-    async def daily_prefix(self, ctx):
-        user = await db.get_user(ctx.author.id)
-        now = datetime.utcnow()
-        last_daily = user["last_daily"] if user else None
-
-        if last_daily:
-            if now - last_daily < timedelta(hours=24):
-                remaining = timedelta(hours=24) - (now - last_daily)
-                hours = int(remaining.total_seconds() / 3600)
-                minutes = int((remaining.total_seconds() % 3600) / 60)
-                await ctx.send(f"Daily already claimed! Try again in {hours}h {minutes}m.")
-                return
-
-        amount = 500
+    @commands.hybrid_command(name="daily", description="Claim your daily coin reward (24h cooldown)")
+    async def daily(self, ctx: commands.Context):
         await db.create_user(ctx.author.id, ctx.author.name)
-        await db.update_balance(ctx.author.id, amount)
-        await ctx.send(f"Claimed daily reward of **{amount} coins**!")
+        user = await db.get_user(ctx.author.id)
+        now = datetime.now(timezone.utc)
 
-    @app_commands.command(name="leaderboard", description="View server economy leaderboard")
-    @app_commands.describe(limit="Number of top users to show (default: 10)")
-    async def leaderboard_slash(self, interaction: discord.Interaction, limit: int = 10):
-        await interaction.response.defer(thinking=True)
-        if limit > 25:
-            limit = 25
-        if limit < 1:
-            limit = 1
+        last_raw = user.get("last_daily") if user else None
+        if last_raw:
+            try:
+                last_dt = datetime.fromisoformat(last_raw)
+                if last_dt.tzinfo is None:
+                    last_dt = last_dt.replace(tzinfo=timezone.utc)
+                elapsed = now - last_dt
+                if elapsed < self.DAILY_COOLDOWN:
+                    remaining = self.DAILY_COOLDOWN - elapsed
+                    hours, rem = divmod(int(remaining.total_seconds()), 3600)
+                    minutes = rem // 60
+                    await ctx.send(f"Daily already claimed! Try again in **{hours}h {minutes}m**.")
+                    return
+            except ValueError:
+                pass
 
-        async with db._conn.execute("SELECT id, username, balance, level, xp FROM users ORDER BY balance DESC LIMIT ?", (limit,)) as cursor:
-            rows = await cursor.fetchall()
+        await db._conn.execute(
+            "UPDATE users SET balance = balance + ?, last_daily = ? WHERE id = ?",
+            (self.DAILY_AMOUNT, now.isoformat(), ctx.author.id),
+        )
+        await db._conn.commit()
+        await ctx.send(f"Claimed your daily reward of **{self.DAILY_AMOUNT:,} coins**!")
 
-        embed = discord.Embed(title="🏆 Economy Leaderboard", color=discord.Color.gold())
-        for i, row in enumerate(rows, 1):
-            embed.add_field(name=f"{i}. {row['username']}", value=f"Balance: {row['balance']} coins\nLevel: {row['level']} (XP: {row['xp']})", inline=False)
-        await interaction.followup.send(embed=embed, ephemeral=True)
-
-    @commands.command(name="leaderboard")
-    async def leaderboard_prefix(self, ctx, limit: int = 10):
-        if limit > 25:
-            limit = 25
-        if limit < 1:
-            limit = 1
-
-        async with db._conn.execute("SELECT id, username, balance, level, xp FROM users ORDER BY balance DESC LIMIT ?", (limit,)) as cursor:
-            rows = await cursor.fetchall()
-
-        embed = discord.Embed(title="🏆 Economy Leaderboard", color=discord.Color.gold())
-        for i, row in enumerate(rows, 1):
-            embed.add_field(name=f"{i}. {row['username']}", value=f"Balance: {row['balance']} coins\nLevel: {row['level']} (XP: {row['xp']})", inline=False)
-        await ctx.send(embed=embed)
-
-    @app_commands.command(name="work", description="Earn coins by working")
-    async def work_slash(self, interaction: discord.Interaction):
-        await interaction.response.defer(thinking=True)
-        amount = random.randint(50, 500)
-        await db.create_user(interaction.user.id, interaction.user.name)
-        await db.update_balance(interaction.user.id, amount)
-        await interaction.followup.send(f"You worked and earned **{amount} coins**!", ephemeral=True)
-
-    @commands.command(name="work")
-    async def work_prefix(self, ctx):
+    @commands.hybrid_command(name="work", description="Earn coins by working (1h cooldown)")
+    @commands.cooldown(1, 3600, commands.BucketType.user)
+    async def work(self, ctx: commands.Context):
         amount = random.randint(50, 500)
         await db.create_user(ctx.author.id, ctx.author.name)
         await db.update_balance(ctx.author.id, amount)
-        await ctx.send(f"You worked and earned **{amount} coins**!")
+        await ctx.send(f"You worked and earned **{amount:,} coins**!")
+
+    @commands.hybrid_command(name="leaderboard", description="View the top coin balances")
+    @app_commands.describe(limit="Number of top users to show (1-25)")
+    async def leaderboard(self, ctx: commands.Context, limit: int = 10):
+        limit = max(1, min(25, limit))
+        async with db._conn.execute(
+            "SELECT username, balance, level, xp FROM users ORDER BY balance DESC LIMIT ?",
+            (limit,),
+        ) as cursor:
+            rows = await cursor.fetchall()
+        if not rows:
+            await ctx.send("No users on the leaderboard yet.")
+            return
+        lines = [
+            f"**{i}.** {row['username']} — `{row['balance']:,}` coins (Lv.{row['level']})"
+            for i, row in enumerate(rows, 1)
+        ]
+        embed = discord.Embed(title="🏆 Economy Leaderboard", description="\n".join(lines), color=discord.Color.gold())
+        await ctx.send(embed=embed)
 
 
 async def setup(bot):

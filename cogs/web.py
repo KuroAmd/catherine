@@ -12,10 +12,13 @@ from config import EXCHANGERATE_API_KEY, TRANSLATE_API_KEY, WOLFRAM_APP_ID
 
 
 class Web(commands.Cog):
-    """Web & info APIs: Wikipedia, Worldometer/population, COVID-19 stats, Translate (+ flag reaction), Currency, Spelling, WolframAlpha, CERN News."""
+    """Web & info APIs: Wikipedia, World Population, Translate (+ flag reaction), Currency, Spelling, WolframAlpha."""
 
     WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
-    HEADERS = {"User-Agent": "CatherineDiscordBot/2.0 (discord.py)"}
+    HEADERS = {
+        "User-Agent": "CatherineBot/2.0 (https://github.com/KuroAmd/catherine; discord.py)",
+        "Accept-Encoding": "gzip, deflate",
+    }
 
     def __init__(self, bot):
         self.bot = bot
@@ -105,7 +108,6 @@ class Web(commands.Cog):
         }
 
     async def _translate_text(self, text: str, target: str = "en", source: str = "auto") -> Optional[dict]:
-        # 1. Google Translate v2 API when TRANSLATE_API_KEY is configured
         if TRANSLATE_API_KEY:
             params = {"key": TRANSLATE_API_KEY, "q": text, "target": target}
             if source and source.lower() != "auto":
@@ -130,7 +132,6 @@ class Web(commands.Cog):
             except Exception:
                 pass
 
-        # 2. Free fallback: MyMemory API (works without API key)
         src_code = source if source and source.lower() != "auto" else "autodetect"
         params = {"q": text[:500], "langpair": f"{src_code}|{target}"}
         try:
@@ -149,38 +150,6 @@ class Web(commands.Cog):
         except Exception:
             pass
         return None
-
-    async def _fetch_country_stats(self, country: str) -> Optional[dict]:
-        # Try ISO code first (2-3 letters), else search by name via RestCountries v3.1
-        c = country.strip()
-        if re.fullmatch(r"[A-Za-z]{2,3}", c):
-            url = f"https://restcountries.com/v3.1/alpha/{urllib.parse.quote(c)}"
-        else:
-            url = f"https://restcountries.com/v3.1/name/{urllib.parse.quote(c)}"
-        try:
-            async with self.session.get(url) as resp:
-                if resp.status != 200:
-                    return None
-                data = await resp.json()
-                if isinstance(data, list) and data:
-                    return data[0]
-        except Exception:
-            return None
-        return None
-
-    async def _fetch_covid(self, country: Optional[str] = None) -> Optional[dict]:
-        url = (
-            "https://disease.sh/v3/covid-19/all"
-            if not country
-            else f"https://disease.sh/v3/covid-19/countries/{urllib.parse.quote(country.strip())}"
-        )
-        try:
-            async with self.session.get(url) as resp:
-                if resp.status != 200:
-                    return None
-                return await resp.json()
-        except Exception:
-            return None
 
     # ------------------------------------------------------------------
     # Wikipedia commands
@@ -227,49 +196,21 @@ class Web(commands.Cog):
         await ctx.send(embed=embed)
 
     # ------------------------------------------------------------------
-    # Worldometer / Population / COVID-19 (proper JSON APIs)
+    # World Population (disease.sh live JSON API)
     # ------------------------------------------------------------------
 
-    @commands.hybrid_command(name="worldometer", aliases=["country"], description="Show country population and demographic stats")
-    @app_commands.describe(country="Country name or ISO code (e.g. US, JP, Egypt)")
-    async def worldometer(self, ctx: commands.Context, *, country: str = "US"):
-        if ctx.interaction:
-            await ctx.defer()
-        info = await self._fetch_country_stats(country)
-        if not info:
-            await ctx.send(f"Couldn't find stats for `{country}`.")
-            return
-        name = info.get("name", {}).get("common", country)
-        pop = info.get("population")
-        area = info.get("area")
-        region = info.get("region", "N/A")
-        capital = ", ".join(info.get("capital", [])) or "N/A"
-        slug = name.lower().replace(" ", "-")
-        embed = discord.Embed(
-            title=f"🌍 {name}",
-            url=f"https://www.worldometers.info/world-population/{urllib.parse.quote(slug)}-population/",
-            color=discord.Color.orange(),
-        )
-        if pop is not None:
-            embed.add_field(name="Population", value=f"{pop:,}", inline=True)
-        if area is not None:
-            embed.add_field(name="Area", value=f"{area:,.0f} km²", inline=True)
-            if pop:
-                embed.add_field(name="Density", value=f"{pop / area:,.1f} / km²", inline=True)
-        embed.add_field(name="Capital", value=capital, inline=True)
-        embed.add_field(name="Region", value=region, inline=True)
-        flag = (info.get("flags") or {}).get("png")
-        if flag:
-            embed.set_thumbnail(url=flag)
-        embed.set_footer(text="Data via REST Countries API • Link to Worldometer")
-        await ctx.send(embed=embed)
-
-    @commands.hybrid_command(name="population", aliases=["pop"], description="Show global world population estimate")
+    @commands.hybrid_command(name="population", aliases=["pop", "worldometer"], description="Show global world population estimate")
     async def population(self, ctx: commands.Context):
         if ctx.interaction:
             await ctx.defer()
-        data = await self._fetch_covid(None)
-        pop = data.get("population") if data else None
+        pop = None
+        try:
+            async with self.session.get("https://disease.sh/v3/covid-19/all") as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    pop = data.get("population")
+        except Exception:
+            pass
         embed = discord.Embed(
             title="🌍 World Population",
             url="https://www.worldometers.info/world-population/",
@@ -278,31 +219,8 @@ class Web(commands.Cog):
         if pop:
             embed.add_field(name="Estimated Total", value=f"**{pop:,}**", inline=False)
         else:
-            embed.description = "Live world population API unavailable. Click the title to view Worldometer."
-        embed.set_footer(text="Powered by disease.sh / Worldometer")
-        await ctx.send(embed=embed)
-
-    @commands.hybrid_command(name="corona", aliases=["covid"], description="Show global or country COVID-19 statistics")
-    @app_commands.describe(country="Country name or leave empty for global stats")
-    async def corona(self, ctx: commands.Context, *, country: Optional[str] = None):
-        if ctx.interaction:
-            await ctx.defer()
-        data = await self._fetch_covid(country)
-        if not data:
-            await ctx.send("Couldn't fetch COVID-19 data right now.")
-            return
-        title = f"🦠 COVID-19 Stats: {data.get('country', country)}" if country else "🦠 COVID-19 Global Stats"
-        embed = discord.Embed(title=title, color=discord.Color.green())
-        embed.add_field(name="Cases", value=f"{data.get('cases', 0):,}", inline=True)
-        embed.add_field(name="Recovered", value=f"{data.get('recovered', 0):,}", inline=True)
-        embed.add_field(name="Deaths", value=f"{data.get('deaths', 0):,}", inline=True)
-        embed.add_field(name="Active", value=f"{data.get('active', 0):,}", inline=True)
-        if data.get("population"):
-            embed.add_field(name="Population", value=f"{data['population']:,}", inline=True)
-        flag = (data.get("countryInfo") or {}).get("flag")
-        if flag:
-            embed.set_thumbnail(url=flag)
-        embed.set_footer(text="Powered by disease.sh (Worldometer data)")
+            embed.description = "Live population API unavailable. Click the title to view Worldometer."
+        embed.set_footer(text="Powered by disease.sh • Worldometer")
         await ctx.send(embed=embed)
 
     # ------------------------------------------------------------------
@@ -456,47 +374,6 @@ class Web(commands.Cog):
         embed = discord.Embed(title="🧮 WolframAlpha", color=discord.Color.red())
         embed.add_field(name="Query", value=query[:1024], inline=False)
         embed.add_field(name="Answer", value=body[:1024], inline=False)
-        await ctx.send(embed=embed)
-
-    # ------------------------------------------------------------------
-    # CERN News (using CERN CDS/home RSS feed — clean XML, no brittle HTML!)
-    # ------------------------------------------------------------------
-
-    @commands.hybrid_command(name="cernnews", aliases=["cern", "المنظمة", "سيرن"], description="Latest news from CERN")
-    @app_commands.describe(count="Number of headlines (1-5)")
-    async def cernnews(self, ctx: commands.Context, count: int = 3):
-        import xml.etree.ElementTree as ET
-
-        count = max(1, min(5, count))
-        if ctx.interaction:
-            await ctx.defer()
-        try:
-            async with self.session.get("https://home.cern/api/news/news/feed.rss") as resp:
-                if resp.status != 200:
-                    await ctx.send("Couldn't reach the CERN news feed right now.")
-                    return
-                xml_text = await resp.text()
-            root = ET.fromstring(xml_text)
-        except Exception:
-            await ctx.send("Failed to parse CERN news feed.")
-            return
-
-        items = root.findall(".//item")[:count]
-        if not items:
-            await ctx.send("No CERN news items found.")
-            return
-        embed = discord.Embed(title="⚛️ Latest CERN News", url="https://home.cern/news", color=discord.Color.dark_blue())
-        for item in items:
-            title = (item.findtext("title") or "Untitled").strip()
-            link = (item.findtext("link") or "").strip()
-            desc = self._strip_html(item.findtext("description") or "")[:250]
-            pub = (item.findtext("pubDate") or "").strip()
-            embed.add_field(
-                name=title[:256],
-                value=f"{desc}\n[Read more]({link}) • {pub}" if link else desc,
-                inline=False,
-            )
-        embed.set_footer(text="Source: home.cern RSS feed")
         await ctx.send(embed=embed)
 
 

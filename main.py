@@ -287,14 +287,6 @@ async def mode_prefix(ctx, value: int):
     await ctx.send(f"Okay{mood}")
 
 
-@bot.command(name="shards", hidden=True)
-async def shards_prefix(ctx):
-    """Show shard information."""
-    shard_count = bot.shard_count or 1
-    shard_id = getattr(bot, "shard_id", None)
-    await ctx.send(f"Shard ID: `{shard_id if shard_id is not None else 0}` | Total shards: `{shard_count}`")
-
-
 @bot.command(name="flamegorl")
 async def flamegorl_prefix(ctx):
     """Special SoulWorker community easter egg."""

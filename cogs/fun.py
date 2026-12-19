@@ -1,133 +1,85 @@
+import random
+from typing import Literal
+
 import discord
 from discord import app_commands
 from discord.ext import commands
-from database.database import db
-import random
 
 
 class Fun(commands.Cog):
-    """Fun and entertainment commands."""
+    """Fun commands: coinflip, magic 8-ball, polls, and dice rolls."""
+
+    EIGHT_BALL_ANSWERS = (
+        "It is certain.", "It is decidedly so.", "Without a doubt.",
+        "Yes definitely.", "You may rely on it.", "As I see it, yes.",
+        "Most likely.", "Outlook good.", "Signs point to yes.",
+        "Yes.", "Reply hazy, try again.", "Ask again later.",
+        "Better not tell you now.", "Cannot predict now.",
+        "Concentrate and ask again.", "Don't count on it.",
+        "My reply is no.", "My sources say no.",
+        "Outlook not so good.", "Very doubtful.",
+    )
+    POLL_EMOJIS = ("1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟")
 
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(name="coinflip", description="Flip a coin")
-    async def coinflip_slash(self, interaction: discord.Interaction, guess: str):
-        await interaction.response.defer(thinking=True)
-        result = "Heads" if random.random() < 0.5 else "Tails"
-        guessed = guess.capitalize()
-        if guessed not in ("heads", "tails"):
-            guessed = "heads"
-        if result == guessed:
-            await interaction.followup.send(f"It's **{result}**! You won! 🎉", ephemeral=True)
+    @commands.hybrid_command(name="coinflip", aliases=["cf"], description="Flip a coin and optionally guess heads or tails")
+    @app_commands.describe(guess="Your guess")
+    async def coinflip(self, ctx: commands.Context, guess: Literal["heads", "tails"] = "heads"):
+        result = random.choice(("heads", "tails"))
+        if result == guess:
+            await ctx.send(f"🪙 It's **{result.title()}**! You won! 🎉")
         else:
-            await interaction.followup.send(f"It's **{result}**! You lost. 😢", ephemeral=True)
+            await ctx.send(f"🪙 It's **{result.title()}**! You lost. 😢")
 
-    @commands.command(name="coinflip", aliases=["cf"])
-    async def coinflip_prefix(self, ctx, guess: str = "heads"):
-        result = "Heads" if random.random() < 0.5 else "Tails"
-        guessed = guess.capitalize()
-        if result == guessed:
-            await ctx.send(f"It's **{result}**! You won! 🎉")
-        else:
-            await ctx.send(f"It's **{result}**! You lost. 😢")
+    @commands.hybrid_command(name="8ball", aliases=["magic", "eightball"], description="Ask the magic 8-ball a question")
+    @app_commands.describe(question="Your yes/no question")
+    async def eight_ball(self, ctx: commands.Context, *, question: str):
+        answer = random.choice(self.EIGHT_BALL_ANSWERS)
+        embed = discord.Embed(title="🎱 Magic 8-Ball", color=discord.Color.dark_purple())
+        embed.add_field(name="Question", value=question[:1024], inline=False)
+        embed.add_field(name="Answer", value=f"**{answer}**", inline=False)
+        await ctx.send(embed=embed)
 
-    @app_commands.command(name="8ball", description="Ask the magic 8-ball")
-    @app_commands.describe(question="Your question for the 8-ball")
-    async def eight_ball_slash(self, interaction: discord.Interaction, question: str):
-        answers = [
-            "It is certain", "It is decidedly so", "Without a doubt",
-            "Yes definitely", "You may rely on it", "As I see it, yes",
-            "Most likely", "Outlook good", "Signs point to yes",
-            "Yes", "Reply hazy try again", "Ask again later",
-            "Better not tell you now", "Cannot predict now",
-            "Concentrate and ask again", "Don't count on it",
-            "My reply is no", "My sources say no",
-            "Outlook not so good", "Very doubtful"
-        ]
-        answer = random.choice(answers)
-        await interaction.followup.send(f"Question: {question}\nAnswer: **{answer}**", ephemeral=True)
-
-    @commands.command(name="8ball", aliases=["magic", "eightball"])
-    async def eight_ball_prefix(self, ctx, *, question: str):
-        answers = [
-            "It is certain", "It is decidedly so", "Without a doubt",
-            "Yes definitely", "You may rely on it", "As I see it, yes",
-            "Most likely", "Outlook good", "Signs point to yes",
-            "Yes", "Reply hazy try again", "Ask again later",
-            "Better not tell you now", "Cannot predict now",
-            "Concentrate and ask again", "Don't count on it",
-            "My reply is no", "My sources say no",
-            "Outlook not so good", "Very doubtful"
-        ]
-        answer = random.choice(answers)
-        await ctx.send(f"Question: {question}\nAnswer: **{answer}**")
-
-    @app_commands.command(name="poll", description="Create a poll")
-    @app_commands.describe(question="Poll question", options="Comma-separated options (max 10)")
-    async def poll_slash(self, interaction: discord.Interaction, question: str, options: str):
-        await interaction.response.defer(thinking=True)
-        opts = [o.strip() for o in options.split(",") if o.strip()]
-        if len(opts) > 10:
-            opts = opts[:10]
-            await interaction.followup.send("Limited to 10 options.", ephemeral=True)
-        elif len(opts) < 2:
-            await interaction.followup.send("Please provide at least 2 options.", ephemeral=True)
-            return
-
-        emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
-        message = await interaction.followup.send(f"**Poll:** {question}\n" + "\n".join(f"{emojis[i]} {opt}" for i, opt in enumerate(opts)))
-
-        for i in range(len(opts)):
-            await message.add_reaction(emojis[i])
-
-    @commands.command(name="poll", aliases=["vote"])
-    async def poll_prefix(self, ctx, *, args: str):
-        parts = args.split("|")
-        if len(parts) < 2:
-            await ctx.send("Usage: !poll <question> | <option1> | <option2> | ...")
-            return
-
-        question = parts[0].strip()
-        opts = [p.strip() for p in parts[1:] if p.strip()]
+    @commands.hybrid_command(name="poll", aliases=["vote"], description="Create a reaction poll (separate options with commas or |)")
+    @app_commands.describe(question="Poll question", options="Comma-separated options (2-10)")
+    async def poll(self, ctx: commands.Context, question: str, *, options: str):
+        sep = "|" if "|" in options else ","
+        opts = [o.strip() for o in options.split(sep) if o.strip()]
         if len(opts) < 2:
-            await ctx.send("Please provide at least 2 options.")
+            await ctx.send("Provide at least 2 options (separated by commas or `|`).")
             return
-
-        emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
-        message = await ctx.send(f"**Poll:** {question}\n" + "\n".join(f"{emojis[i]} {opt}" for i, opt in enumerate(opts)))
-
+        opts = opts[:10]
+        description = "\n".join(f"{self.POLL_EMOJIS[i]} {opt}" for i, opt in enumerate(opts))
+        embed = discord.Embed(title=f"📊 {question[:250]}", description=description, color=discord.Color.blue())
+        embed.set_footer(text=f"Poll by {ctx.author.display_name}")
+        msg = await ctx.send(embed=embed)
         for i in range(len(opts)):
-            await message.add_reaction(emojis[i])
+            try:
+                await msg.add_reaction(self.POLL_EMOJIS[i])
+            except discord.HTTPException:
+                break
 
-    @app_commands.command(name="roll", description="Roll dice")
-    @app_commands.describe(dice="Dice format (e.g. 1d6, 2d20)")
-    async def roll_slash(self, interaction: discord.Interaction, dice: str):
-        await interaction.response.defer(thinking=True)
+    @commands.hybrid_command(name="roll", aliases=["dice"], description="Roll dice (e.g. 1d6, 2d20)")
+    @app_commands.describe(dice="Dice format XdY (max 20d1000)")
+    async def roll(self, ctx: commands.Context, dice: str = "1d6"):
         try:
-            rolls, limit = map(int, dice.split("d"))
+            rolls_s, sides_s = dice.lower().split("d", 1)
+            rolls, sides = int(rolls_s or 1), int(sides_s)
         except ValueError:
-            await interaction.followup.send("Format should be `XdY` where X is number of rolls and Y is sides (e.g., `1d6`).", ephemeral=True)
+            await ctx.send("Format should be `XdY` (e.g. `1d6`, `2d20`).")
             return
-
-        results = [random.randint(1, limit) for _ in range(rolls)]
-        total = sum(results)
-        embed = discord.Embed(title="🎲 Dice Roll", color=discord.Color.purple())
-        embed.add_field(name=f"Rolled {dice}", value=f"Results: **{', '.join(str(r) for r in results)}**\nTotal: **{total}**", inline=False)
-        await interaction.followup.send(embed=embed, ephemeral=True)
-
-    @commands.command(name="roll", aliases=["dice"])
-    async def roll_prefix(self, ctx, dice: str = "1d6"):
-        try:
-            rolls, limit = map(int, dice.split("d"))
-        except ValueError:
-            await ctx.send("Format should be `XdY` where X is number of rolls and Y is sides (e.g., `1d6`).")
+        if not (1 <= rolls <= 20) or not (2 <= sides <= 1000):
+            await ctx.send("Dice must be `1-20` rolls and `2-1000` sides.")
             return
-
-        results = [random.randint(1, limit) for _ in range(rolls)]
-        total = sum(results)
+        results = [random.randint(1, sides) for _ in range(rolls)]
         embed = discord.Embed(title="🎲 Dice Roll", color=discord.Color.purple())
-        embed.add_field(name=f"Rolled {dice}", value=f"Results: **{', '.join(str(r) for r in results)}**\nTotal: **{total}**", inline=False)
+        embed.add_field(
+            name=f"Rolled {rolls}d{sides}",
+            value=f"Results: **{', '.join(map(str, results))}**\nTotal: **{sum(results)}**",
+            inline=False,
+        )
         await ctx.send(embed=embed)
 
 

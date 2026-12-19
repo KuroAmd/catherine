@@ -264,6 +264,32 @@ class Moderation(commands.Cog):
         await db.set_guild_setting(ctx.guild.id, "prefix", prefix)
         await ctx.send(f"Server prefix set to `{prefix}`")
 
+    @commands.hybrid_command(name="settings", description="View all configured settings for this server")
+    async def settings(self, ctx: commands.Context):
+        gid = ctx.guild.id
+        prefix = await db.get_guild_setting(gid, "prefix") or "s."
+        welcome_ch = await db.get_guild_setting(gid, "welcome_channel")
+        welcome_msg = await db.get_guild_setting(gid, "welcome_message")
+        goodbye_ch = await db.get_guild_setting(gid, "goodbye_channel")
+        suggest_ch = await db.get_guild_setting(gid, "suggestion_channel")
+        log_ch = await db.get_guild_setting(gid, "log_channel")
+        autorole = await db.get_guild_setting(gid, "autorole")
+        mood = await db.get_guild_setting(gid, "mood") or "(none)"
+        responding = "ON" if await db.get_guild_setting(gid, "responding") == "1" else "OFF"
+
+        embed = discord.Embed(title=f"⚙️ Settings — {ctx.guild.name}", color=discord.Color.purple())
+        embed.add_field(name="Prefix", value=f"`{prefix}`", inline=True)
+        embed.add_field(name="Personality Mood", value=f"`{mood}`", inline=True)
+        embed.add_field(name="Encouragements", value=responding, inline=True)
+        embed.add_field(name="Welcome Channel", value=f"<#{welcome_ch}>" if welcome_ch else "Not set", inline=True)
+        embed.add_field(name="Goodbye Channel", value=f"<#{goodbye_ch}>" if goodbye_ch else "Not set", inline=True)
+        embed.add_field(name="Suggestion Channel", value=f"<#{suggest_ch}>" if suggest_ch else "Not set", inline=True)
+        embed.add_field(name="Audit Log Channel", value=f"<#{log_ch}>" if log_ch else "Not set", inline=True)
+        embed.add_field(name="Auto-Role", value=f"<@&{autorole}>" if autorole else "Not set", inline=True)
+        if welcome_msg:
+            embed.add_field(name="Welcome Message", value=welcome_msg[:1024], inline=False)
+        await ctx.send(embed=embed)
+
     @commands.command(name="setlogchannel", help="Set the server audit log channel")
     @commands.has_permissions(manage_guild=True)
     async def setlogchannel(self, ctx: commands.Context, channel: discord.TextChannel):
