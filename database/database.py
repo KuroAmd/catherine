@@ -1,10 +1,10 @@
+import json
 import aiosqlite
-from pathlib import Path
-
-DB_PATH = Path(__file__).resolve().parent.parent / "data" / "soulworker.db"
+from config import DB_PATH
 
 
 async def connect():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = await aiosqlite.connect(str(DB_PATH))
     conn.row_factory = aiosqlite.Row
     await conn.execute("PRAGMA journal_mode=WAL")
@@ -74,7 +74,10 @@ class db:
     async def create_user(user_id, username):
         async with db._conn.execute("SELECT id FROM users WHERE id=?", (user_id,)) as row:
             if not await row.fetchone():
-                await db._conn.execute("INSERT INTO users (id, username, balance) VALUES (?, ?, 0)", (user_id, username))
+                await db._conn.execute(
+                    "INSERT INTO users (id, username, balance) VALUES (?, ?, 0)",
+                    (user_id, username),
+                )
                 await db._conn.commit()
 
     @staticmethod
@@ -90,29 +93,70 @@ class db:
 
     @staticmethod
     async def add_warning(user_id, guild_id, moderator_id, reason):
-        await db._conn.execute("INSERT INTO warnings (user_id, guild_id, moderator_id, reason) VALUES (?, ?, ?, ?)",
-                               (user_id, guild_id, moderator_id, reason))
+        await db._conn.execute(
+            "INSERT INTO warnings (user_id, guild_id, moderator_id, reason) VALUES (?, ?, ?, ?)",
+            (user_id, guild_id, moderator_id, reason),
+        )
         await db._conn.commit()
 
     @staticmethod
-    async def clear_warnings(user_id):
-        await db._conn.execute("DELETE FROM warnings WHERE user_id=?", (user_id,))
+    async def clear_warnings(user_id, guild_id=None):
+        if guild_id is not None:
+            await db._conn.execute(
+                "DELETE FROM warnings WHERE user_id=? AND guild_id=?", (user_id, guild_id)
+            )
+        else:
+            await db._conn.execute("DELETE FROM warnings WHERE user_id=?", (user_id,))
         await db._conn.commit()
 
     @staticmethod
-    async def get_warnings(user_id):
-        async with db._conn.execute("SELECT * FROM warnings WHERE user_id=? ORDER BY id DESC", (user_id,)) as rows:
+    async def get_warnings(user_id, guild_id=None):
+        if guild_id is not None:
+            sql = "SELECT * FROM warnings WHERE user_id=? AND guild_id=? ORDER BY id DESC"
+            params = (user_id, guild_id)
+        else:
+            sql = "SELECT * FROM warnings WHERE user_id=? ORDER BY id DESC"
+            params = (user_id,)
+        async with db._conn.execute(sql, params) as rows:
             return [dict(r) for r in await rows.fetchall()]
 
     @staticmethod
     async def set_guild_setting(guild_id, key, value):
-        await db._conn.execute("INSERT INTO guild_settings (guild_id, key, value) VALUES (?, ?, ?) "
-                               "ON CONFLICT(guild_id, key) DO UPDATE SET value=excluded.value",
-                               (guild_id, key, str(value)))
+        await db._conn.execute(
+            "INSERT INTO guild_settings (guild_id, key, value) VALUES (?, ?, ?) "
+            "ON CONFLICT(guild_id, key) DO UPDATE SET value=excluded.value",
+            (guild_id, key, str(value)),
+        )
         await db._conn.commit()
 
     @staticmethod
     async def get_guild_setting(guild_id, key):
-        async with db._conn.execute("SELECT value FROM guild_settings WHERE guild_id=? AND key=?", (guild_id, key)) as row:
+        if db._conn is None or guild_id is None:
+            return None
+        async with db._conn.execute(
+            "SELECT value FROM guild_settings WHERE guild_id=? AND key=?", (guild_id, key)
+        ) as row:
             d = await row.fetchone()
             return d["value"] if d else None
+
+    @staticmethod
+    async def delete_guild_setting(guild_id, key):
+        await db._conn.execute(
+            "DELETE FROM guild_settings WHERE guild_id=? AND key=?", (guild_id, key)
+        )
+        await db._conn.commit()
+
+    @staticmethod
+    async def get_list_setting(guild_id, key) -> list[str]:
+        raw = await db.get_guild_setting(guild_id, key)
+        if not raw:
+            return []
+        try:
+            data = json.loads(raw)
+            return data if isinstance(data, list) else []
+        except Exception:
+            return []
+
+    @staticmethod
+    async def set_list_setting(guild_id, key, items: list[str]):
+        await db.set_guild_setting(guild_id, key, json.dumps(items, ensure_ascii=False))

@@ -1,37 +1,32 @@
 import logging
 import pathlib
-import random
 from collections import deque
+from itertools import cycle
 from typing import Deque, List, Optional, Set
 
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
-from config import TOKEN, GUILD_ID, OWNER_IDS
+from config import TOKEN, GUILD_ID, OWNER_IDS, DEFAULT_PREFIXES, SPECIAL_USER_ID
 from database.database import db
 
-COGS_DIR = pathlib.Path(__file__).resolve().parent / "cogs"
 PROJECT_DIR = pathlib.Path(__file__).resolve().parent
+COGS_DIR = PROJECT_DIR / "cogs"
 
-pathlib.Path(PROJECT_DIR / "logs").mkdir(exist_ok=True)
-pathlib.Path(PROJECT_DIR / "data").mkdir(exist_ok=True)
+(PROJECT_DIR / "logs").mkdir(exist_ok=True)
+(PROJECT_DIR / "data").mkdir(exist_ok=True)
 
-logger = logging.getLogger("soulworker")
+logger = logging.getLogger("catherine")
 
 
 class LastNFileHandler(logging.Handler):
-    """Custom handler that keeps only the latest N log lines in the file.
-
-    On each emit, the file is rewritten with only the last N lines,
-    ensuring the log file never grows beyond N entries.
-    """
+    """Custom handler that keeps only the latest N log lines in the file."""
 
     def __init__(self, filename: str, n: int = 10, encoding: str = "utf-8"):
         super().__init__()
         self.filename = filename
         self.n = n
         self.encoding = encoding
-        self._file_lock = False
 
     def emit(self, record: logging.LogRecord) -> None:
         line = self.format(record) + "\n"
@@ -42,17 +37,11 @@ class LastNFileHandler(logging.Handler):
             existing = []
 
         existing.append(line)
-        # Keep only the last N lines
         existing = existing[-self.n:]
 
         with open(self.filename, "w", encoding=self.encoding) as f:
             f.writelines(existing)
 
-    def flush(self) -> None:
-        super().flush()
-
-
-pathlib.Path("logs").mkdir(exist_ok=True)
 
 handler = LastNFileHandler(str(PROJECT_DIR / "logs" / "bot.log"), n=10, encoding="utf-8")
 handler.setLevel(logging.INFO)
@@ -67,18 +56,40 @@ logging.basicConfig(
 )
 
 
+async def get_prefix(bot: commands.Bot, message: discord.Message):
+    prefixes = list(DEFAULT_PREFIXES)
+    if message.guild and db._conn is not None:
+        custom = await db.get_guild_setting(message.guild.id, "prefix")
+        if custom and custom not in prefixes:
+            prefixes.insert(0, custom)
+    return commands.when_mentioned_or(*prefixes)(bot, message)
+
+
 class SoulWorkerBot(commands.Bot):
     def __init__(self):
         intents = discord.Intents.all()
         super().__init__(
-            command_prefix="s.",
+            command_prefix=get_prefix,
             intents=intents,
-            activity=discord.Activity(type=discord.ActivityType.listening, name="s.help | /help"),
+            activity=discord.Activity(type=discord.ActivityType.playing, name="SoulWorker | s.help"),
             status=discord.Status.online,
             owner_ids=set(OWNER_IDS),
         )
         self.cogs_dir = COGS_DIR
         self._log_history: Deque[str] = deque(maxlen=10)
+        self._status_cycle = cycle([
+            discord.Game("Working the soul"),
+            discord.Game("SoulWorker | s.help"),
+            discord.Activity(type=discord.ActivityType.watching, name="Candus City"),
+            discord.Game("Defeating SoulDregs"),
+            discord.Activity(type=discord.ActivityType.listening, name="/help | /story"),
+        ])
+
+    async def get_mood(self, guild_id: Optional[int]) -> str:
+        if guild_id is None or db._conn is None:
+            return ""
+        mood = await db.get_guild_setting(guild_id, "mood")
+        return mood or ""
 
     @property
     def initial_extensions(self) -> Set[str]:
@@ -90,7 +101,6 @@ class SoulWorkerBot(commands.Bot):
         }
 
     async def load_extension_safe(self, ext: str) -> bool:
-        """Load a single extension with error isolation. Never raises."""
         try:
             await self.load_extension(ext)
             logger.info(f"Loaded extension: {ext}")
@@ -102,7 +112,6 @@ class SoulWorkerBot(commands.Bot):
             return False
 
     async def unload_extension_safe(self, ext: str) -> bool:
-        """Unload a single extension with error isolation. Never raises."""
         try:
             await self.unload_extension(ext)
             logger.info(f"Unloaded extension: {ext}")
@@ -114,7 +123,6 @@ class SoulWorkerBot(commands.Bot):
             return False
 
     async def reload_extension_safe(self, ext: str) -> bool:
-        """Reload a single extension with error isolation. Never raises."""
         try:
             await self.reload_extension(ext)
             logger.info(f"Reloaded extension: {ext}")
@@ -143,28 +151,32 @@ class SoulWorkerBot(commands.Bot):
         logger.info(f"Extensions loaded: {loaded} succeeded, {failed} failed.")
 
     async def on_ready(self):
-        logger.info(f"Logged in as {self.user} (ID: {self.user.id})")
+        logger.info(f"Catherine is online as {self.user} (ID: {self.user.id})")
         logger.info(f"Connected to {len(self.guilds)} guild(s)")
         if not self.status_monitor.is_running():
             self.status_monitor.start()
 
     async def on_message(self, message: discord.Message):
-        if message.author == self.user:
+        if message.author.bot:
             return
-        if self.user.mentioned_in(message):
+        # Respond with prefix when solely mentioned
+        if self.user and message.content.strip() in (f"<@{self.user.id}>", f"<@!{self.user.id}>"):
+            mood = await self.get_mood(message.guild.id if message.guild else None)
+            custom = (
+                await db.get_guild_setting(message.guild.id, "prefix")
+                if message.guild and db._conn is not None
+                else None
+            )
+            prefix_display = custom or DEFAULT_PREFIXES[0]
             await message.channel.send(
-                f"Hi {message.author.mention}!~ Try `s.help` or `/help`"
+                f"Hi {message.author.mention}! My prefix is **`{prefix_display}`** (or use `/` slash commands){mood}",
+                delete_after=15,
             )
         await self.process_commands(message)
 
-    @tasks.loop(minutes=30)
+    @tasks.loop(minutes=20)
     async def status_monitor(self):
-        activities = [
-            discord.Activity(type=discord.ActivityType.watching, name=f"{len(self.guilds)} servers"),
-            discord.Activity(type=discord.ActivityType.listening, name="to /help"),
-            discord.Activity(type=discord.ActivityType.playing, name="on discord.py 2.7"),
-        ]
-        await self.change_presence(activity=random.choice(activities))
+        await self.change_presence(activity=next(self._status_cycle))
 
     async def close(self):
         await db.close()
@@ -177,22 +189,56 @@ class SoulWorkerBot(commands.Bot):
             await ctx.send("You don't have permission to use this command.")
         elif isinstance(error, commands.CommandOnCooldown):
             await ctx.send(f"This command is on cooldown. Try again in {error.retry_after:.1f}s.")
+        elif isinstance(error, commands.MissingRequiredArgument):
+            await ctx.send(f"Missing argument: `{error.param.name}`. Use `s.help {ctx.command}`.")
+        elif isinstance(error, commands.NotOwner):
+            await ctx.send("Owner-only command.")
         else:
             logger.error(f"Command error in {ctx.command}: {error}")
             await ctx.send(f"An error occurred while executing this command.\n> {error}")
 
     async def on_app_command_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError):
+        msg = None
         if isinstance(error, app_commands.CommandOnCooldown):
-            await interaction.response.send_message(f"This command is on cooldown. Try again in {error.retry_after:.1f}s.", ephemeral=True)
+            msg = f"This command is on cooldown. Try again in {error.retry_after:.1f}s."
         elif isinstance(error, app_commands.MissingPermissions):
-            await interaction.response.send_message("You don't have permission to use this command.", ephemeral=True)
+            msg = "You don't have permission to use this command."
         else:
             logger.error(f"App command error: {error}")
-            if not interaction.response.is_done():
-                await interaction.response.send_message(f"An error occurred.\n> {error}", ephemeral=True)
+            msg = f"An error occurred.\n> {error}"
+
+        try:
+            if interaction.response.is_done():
+                await interaction.followup.send(msg, ephemeral=True)
+            else:
+                await interaction.response.send_message(msg, ephemeral=True)
+        except discord.HTTPException:
+            pass
 
 
 bot = SoulWorkerBot()
+
+
+def _read_log_lines(count: str) -> tuple[Optional[List[str]], Optional[str]]:
+    if count.lower() != "all":
+        try:
+            n = int(count)
+            if n < 1 or n > 10:
+                return None, "Count must be between 1 and 10, or 'all'."
+        except ValueError:
+            return None, "Invalid count. Use a number 1-10 or 'all'."
+    else:
+        n = 10
+
+    if bot._log_history:
+        lines = list(bot._log_history)
+    else:
+        try:
+            with open(PROJECT_DIR / "logs" / "bot.log", "r", encoding="utf-8") as f:
+                lines = [l.strip() for l in f.readlines()[-10:]]
+        except FileNotFoundError:
+            lines = ["No logs found."]
+    return lines[-n:], None
 
 
 @bot.tree.command(name="logs", description="View the latest bot log entries (owner only)")
@@ -201,56 +247,64 @@ async def logs_slash(interaction: discord.Interaction, count: str = "1"):
     if interaction.user.id not in OWNER_IDS:
         await interaction.response.send_message("Owner-only command.", ephemeral=True)
         return
-
-    if count.lower() == "all":
-        entries = list(bot._log_history)
-    else:
-        try:
-            n = int(count)
-            if n < 1 or n > 10:
-                await interaction.response.send_message("Count must be between 1 and 10, or 'all'.", ephemeral=True)
-                return
-            entries = list(bot._log_history)[-n:]
-        except ValueError:
-            await interaction.response.send_message("Invalid count. Use a number 1-10 or 'all'.", ephemeral=True)
-            return
-
-    try:
-        with open(PROJECT_DIR / "logs" / "bot.log", "r", encoding="utf-8") as f:
-            file_lines = f.readlines()
-    except FileNotFoundError:
-        file_lines = []
-
-    # Prefer memory history; fall back to file
-    if bot._log_history:
-        lines = list(bot._log_history)
-    elif file_lines:
-        lines = [l.strip() for l in file_lines[-10:]]
-    else:
-        lines = ["No logs found."]
-
-    # Limit to requested count
-    if count.lower() != "all":
-        lines = lines[-n:]
-
-    embed = discord.Embed(color=discord.Color.dark_embed())
-    embed.set_footer(text="SoulWorker Bot Logs")
+    lines, err = _read_log_lines(count)
+    if err:
+        await interaction.response.send_message(err, ephemeral=True)
+        return
+    embed = discord.Embed(title="Catherine Logs", color=discord.Color.dark_embed())
     for i, line in enumerate(lines[:10], 1):
-        embed.add_field(name=f"Log {i}", value=line or "(empty)", inline=False)
-
+        embed.add_field(name=f"Log {i}", value=(line or "(empty)")[:1024], inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
 @bot.tree.command(name="ping", description="Check bot latency")
 async def ping_slash(interaction: discord.Interaction):
     latency = round(bot.latency * 1000)
-    await interaction.response.send_message(f"Pong! 🏓 Latency: {latency}ms", ephemeral=True)
+    mood = await bot.get_mood(interaction.guild.id if interaction.guild else None)
+    await interaction.response.send_message(f"Pong! 🏓 Latency: **{latency}ms**{mood}", ephemeral=True)
 
 
-@bot.command(name="ping", aliases=["pong"])
+@bot.command(name="ping", aliases=["pong", "بنج"])
 async def ping_prefix(ctx):
     latency = round(bot.latency * 1000)
-    await ctx.send(f"Pong! 🏓 Latency: {latency}ms~")
+    mood = await bot.get_mood(ctx.guild.id if ctx.guild else None)
+    await ctx.send(f"Pong! 🏓 Latency: **{latency}ms**{mood}")
+
+
+@bot.command(name="mode", hidden=True)
+@commands.is_owner()
+async def mode_prefix(ctx, value: int):
+    """Set Catherine's personality suffix mode (0: none, 1: '~', 2: ' nya')."""
+    if not ctx.guild:
+        await ctx.send("Run this command in a server.")
+        return
+    mood_map = {0: "", 1: "~", 2: " nya"}
+    if value not in mood_map:
+        await ctx.send("Valid modes: `0` (none), `1` (`~`), `2` (` nya`).")
+        return
+    mood = mood_map[value]
+    await db.set_guild_setting(ctx.guild.id, "mood", mood)
+    await ctx.send(f"Okay{mood}")
+
+
+@bot.command(name="shards", hidden=True)
+async def shards_prefix(ctx):
+    """Show shard information."""
+    shard_count = bot.shard_count or 1
+    shard_id = getattr(bot, "shard_id", None)
+    await ctx.send(f"Shard ID: `{shard_id if shard_id is not None else 0}` | Total shards: `{shard_count}`")
+
+
+@bot.command(name="flamegorl")
+async def flamegorl_prefix(ctx):
+    """Special SoulWorker community easter egg."""
+    mood = await bot.get_mood(ctx.guild.id if ctx.guild else None)
+    if ctx.author.id in OWNER_IDS:
+        await ctx.send(f"That's Aurumiel-sama{mood}!")
+    elif SPECIAL_USER_ID and ctx.author.id == SPECIAL_USER_ID:
+        await ctx.send(f"Yes, you{mood}!")
+    else:
+        await ctx.send(f"Don't bully Aurumiel-sama{mood}!")
 
 
 @bot.tree.command(name="load", description="Load a cog extension (owner only)")
@@ -259,183 +313,99 @@ async def load_slash(interaction: discord.Interaction, extension: Optional[str] 
     if interaction.user.id not in OWNER_IDS:
         await interaction.response.send_message("Owner-only command.", ephemeral=True)
         return
-
     if extension is None:
         loaded = sorted(name.removeprefix("cogs.") for name in bot.extensions.keys())
-        if not loaded:
-            await interaction.response.send_message("No extensions are currently loaded.", ephemeral=True)
-            return
-        chunks: List[str] = []
-        current = "Loaded extensions:\n"
-        for name in loaded:
-            piece = f"• {name}\n"
-            if len(current) + len(piece) > 1900:
-                chunks.append(current.rstrip())
-                current = ""
-            current += piece
-        if current:
-            chunks.append(current.rstrip())
-        for i, chunk in enumerate(chunks):
-            if i == 0:
-                await interaction.response.send_message(chunk, ephemeral=True)
-            else:
-                await interaction.followup.send(chunk, ephemeral=True)
+        text = "Loaded extensions:\n" + "\n".join(f"• {n}" for n in loaded) if loaded else "No extensions loaded."
+        await interaction.response.send_message(text[:1950], ephemeral=True)
         return
 
     await interaction.response.defer(thinking=True, ephemeral=True)
     if extension.lower() == "all":
-        results = []
-        for ext in sorted(bot.initial_extensions):
-            ok = await bot.load_extension_safe(ext)
-            results.append(f"{'✓' if ok else '✗'} {ext.removeprefix('cogs.')}")
+        results = [
+            f"{'✓' if await bot.load_extension_safe(ext) else '✗'} {ext.removeprefix('cogs.')}"
+            for ext in sorted(bot.initial_extensions)
+        ]
         await interaction.followup.send("Load all results:\n" + "\n".join(results), ephemeral=True)
         return
-    ext = f"cogs.{extension}" if not extension.startswith("cogs.") else extension
-    if await bot.load_extension_safe(ext):
-        await interaction.followup.send(f"Loaded extension: {ext}", ephemeral=True)
-    else:
-        await interaction.followup.send(f"Failed to load extension: {ext}", ephemeral=True)
+    ext = extension if extension.startswith("cogs.") else f"cogs.{extension}"
+    ok = await bot.load_extension_safe(ext)
+    await interaction.followup.send(f"{'Loaded' if ok else 'Failed to load'} extension: `{ext}`", ephemeral=True)
 
 
 @bot.tree.command(name="unload", description="Unload a cog extension (owner only)")
-@app_commands.describe(extension="Extension name to unload (e.g. admin)")
+@app_commands.describe(extension="Extension name to unload (e.g. mod)")
 async def unload_slash(interaction: discord.Interaction, extension: str):
     if interaction.user.id not in OWNER_IDS:
         await interaction.response.send_message("Owner-only command.", ephemeral=True)
         return
-    ext = f"cogs.{extension}" if not extension.startswith("cogs.") else extension
+    ext = extension if extension.startswith("cogs.") else f"cogs.{extension}"
     await interaction.response.defer(thinking=True, ephemeral=True)
-    if await bot.unload_extension_safe(ext):
-        await interaction.followup.send(f"Unloaded extension: {ext}", ephemeral=True)
-    else:
-        await interaction.followup.send(f"Failed to unload extension: {ext}", ephemeral=True)
+    ok = await bot.unload_extension_safe(ext)
+    await interaction.followup.send(f"{'Unloaded' if ok else 'Failed to unload'} extension: `{ext}`", ephemeral=True)
 
 
-@bot.tree.command(name="reload", description="Reload a cog extension (owner only)",)
-@app_commands.describe(extension="Extension name to reload (e.g. admin)")
+@bot.tree.command(name="reload", description="Reload a cog extension (owner only)")
+@app_commands.describe(extension="Extension name to reload (e.g. mod)")
 async def reload_slash(interaction: discord.Interaction, extension: str):
     if interaction.user.id not in OWNER_IDS:
         await interaction.response.send_message("Owner-only command.", ephemeral=True)
         return
-    ext = f"cogs.{extension}" if not extension.startswith("cogs.") else extension
+    ext = extension if extension.startswith("cogs.") else f"cogs.{extension}"
     await interaction.response.defer(thinking=True, ephemeral=True)
-    if await bot.reload_extension_safe(ext):
-        await interaction.followup.send(f"Reloaded extension: {ext}", ephemeral=True)
-    else:
-        await interaction.followup.send(f"Failed to reload extension: {ext}", ephemeral=True)
+    ok = await bot.reload_extension_safe(ext)
+    await interaction.followup.send(f"{'Reloaded' if ok else 'Failed to reload'} extension: `{ext}`", ephemeral=True)
 
 
-@bot.command(name="Logs", hidden=True)
+@bot.command(name="Logs", aliases=["logs"], hidden=True)
 @commands.is_owner()
 async def logs_prefix(ctx, count: str = "1"):
-    """View the latest bot log entries (owner only)."""
-    if count.lower() == "all":
-        entries = list(bot._log_history)
-    else:
-        try:
-            n = int(count)
-            if n < 1 or n > 10:
-                await ctx.send("Count must be between 1 and 10, or 'all'.", delete_after=5)
-                return
-            entries = list(bot._log_history)[-n:]
-        except ValueError:
-            await ctx.send("Invalid count. Use a number 1-10 or 'all'.", delete_after=5)
-            return
-
-    # Fall back to file
-    try:
-        with open(PROJECT_DIR / "logs" / "bot.log", "r", encoding="utf-8") as f:
-            file_lines = f.readlines()
-    except FileNotFoundError:
-        file_lines = []
-
-    if bot._log_history:
-        lines = list(bot._log_history)
-    elif file_lines:
-        lines = [l.strip() for l in file_lines[-10:]]
-    else:
-        lines = ["No logs found."]
-
-    if count.lower() != "all":
-        lines = lines[-n:]
-
-    if not lines:
-        await ctx.send("No log entries to display.", delete_after=5)
+    lines, err = _read_log_lines(count)
+    if err:
+        await ctx.send(err, delete_after=5)
         return
-
-    lines = lines[-10:]  # cap at 10
-    pages: List[str] = []
-    page_size = 2000
-    page: List[str] = []
-    for line in lines:
-        if len("\n".join(page + [line])) > page_size and page:
-            pages.append("\n".join(page))
-            page = [line]
-        else:
-            page.append(line)
-    if page:
-        pages.append("\n".join(page))
-
-    for i, page_content in enumerate(pages):
-        await ctx.send(f"--- Log page {i+1}/{len(pages)} ---\n{page_content}", delete_after=300)
+    embed = discord.Embed(title="Catherine Logs", color=discord.Color.dark_embed())
+    for i, line in enumerate(lines[:10], 1):
+        embed.add_field(name=f"Log {i}", value=(line or "(empty)")[:1024], inline=False)
+    await ctx.send(embed=embed, delete_after=120)
 
 
 @bot.command(name="Load", hidden=True)
 @commands.is_owner()
 async def load_prefix(ctx, extension: Optional[str] = None):
-    """Load a cog extension (owner only). Leave blank to list loaded extensions."""
     if extension is None:
         loaded = sorted(name.removeprefix("cogs.") for name in bot.extensions.keys())
-        if not loaded:
-            await ctx.send("No extensions are currently loaded.", delete_after=5)
-            return
-        chunks: List[str] = []
-        current = "Loaded extensions:\n"
-        for name in loaded:
-            piece = f"• {name}\n"
-            if len(current) + len(piece) > 1900:
-                chunks.append(current.rstrip())
-                current = ""
-            current += piece
-        if current:
-            chunks.append(current.rstrip())
-        for chunk in chunks:
-            await ctx.send(chunk, delete_after=300)
+        text = "Loaded extensions:\n" + "\n".join(f"• {n}" for n in loaded) if loaded else "No extensions loaded."
+        await ctx.send(text[:1950], delete_after=120)
         return
     if extension.lower() == "all":
-        results = []
-        for ext in sorted(bot.initial_extensions):
-            ok = await bot.load_extension_safe(ext)
-            results.append(f"{'✓' if ok else '✗'} {ext.removeprefix('cogs.')}")
-        await ctx.send("Load all results:\n" + "\n".join(results), delete_after=300)
+        results = [
+            f"{'✓' if await bot.load_extension_safe(ext) else '✗'} {ext.removeprefix('cogs.')}"
+            for ext in sorted(bot.initial_extensions)
+        ]
+        await ctx.send("Load all results:\n" + "\n".join(results), delete_after=120)
         return
-    ext = f"cogs.{extension}" if not extension.startswith("cogs.") else extension
-    if await bot.load_extension_safe(ext):
-        await ctx.send(f"Loaded extension: {ext}", delete_after=5)
-    else:
-        await ctx.send(f"Failed to load extension: {ext}", delete_after=5)
+    ext = extension if extension.startswith("cogs.") else f"cogs.{extension}"
+    ok = await bot.load_extension_safe(ext)
+    await ctx.send(f"{'Loaded' if ok else 'Failed to load'} extension: `{ext}`", delete_after=10)
 
 
 @bot.command(name="Unload", hidden=True)
 @commands.is_owner()
 async def unload_prefix(ctx, extension: str):
-    ext = f"cogs.{extension}" if not extension.startswith("cogs.") else extension
-    if await bot.unload_extension_safe(ext):
-        await ctx.send(f"Unloaded extension: {ext}", delete_after=5)
-    else:
-        await ctx.send(f"Failed to unload extension: {ext}", delete_after=5)
+    ext = extension if extension.startswith("cogs.") else f"cogs.{extension}"
+    ok = await bot.unload_extension_safe(ext)
+    await ctx.send(f"{'Unloaded' if ok else 'Failed to unload'} extension: `{ext}`", delete_after=10)
 
 
 @bot.command(name="Reload", hidden=True)
 @commands.is_owner()
 async def reload_prefix(ctx, extension: str):
-    ext = f"cogs.{extension}" if not extension.startswith("cogs.") else extension
-    if await bot.reload_extension_safe(ext):
-        await ctx.send(f"Reloaded extension: {ext}", delete_after=5)
-    else:
-        await ctx.send(f"Failed to reload extension: {ext}", delete_after=5)
+    ext = extension if extension.startswith("cogs.") else f"cogs.{extension}"
+    ok = await bot.reload_extension_safe(ext)
+    await ctx.send(f"{'Reloaded' if ok else 'Failed to reload'} extension: `{ext}`", delete_after=10)
 
-@bot.command(name="Kill", hidden=True)
+
+@bot.command(name="Kill", aliases=["die", "Shutdown"], hidden=True)
 @commands.is_owner()
 async def Shutdown(ctx):
     """Gracefully shut down the bot (owner only)."""
@@ -447,4 +417,6 @@ async def Shutdown(ctx):
 
 
 if __name__ == "__main__":
+    if not TOKEN:
+        raise RuntimeError("DISCORD_TOKEN is not set in .env or environment variables.")
     bot.run(TOKEN)

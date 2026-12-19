@@ -4,7 +4,18 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-BASE_DIR = Path(__file__).parent.parent.parent / "projects" / "soulworker"
+BASE_DIR = Path(__file__).resolve().parent
 TOKEN = os.getenv("DISCORD_TOKEN", "")
-GUILD_ID = int(os.getenv("GUILD_ID", "0"))
-OWNER_IDS = [int(x) for x in os.getenv("OWNER_IDS", "").split(",") if x]
+GUILD_ID = int(os.getenv("GUILD_ID", "0") or 0)
+OWNER_IDS = [int(x.strip()) for x in os.getenv("OWNER_IDS", "").split(",") if x.strip().isdigit()]
+DEFAULT_PREFIXES = ("s.", "sw!", "بیب ", "بيب ")
+
+# Optional API keys (all read from .env / environment variables)
+TRANSLATE_API_KEY = os.getenv("TRANSLATE_API_KEY", "")
+EXCHANGERATE_API_KEY = os.getenv("EXCHANGERATE_API_KEY", "")
+WOLFRAM_APP_ID = os.getenv("WOLFRAM_APP_ID", "")
+
+# Optional runtime config
+DB_PATH = Path(os.getenv("DB_PATH", str(BASE_DIR / "data" / "soulworker.db")))
+LOG_CHANNEL_ID = int(os.getenv("LOG_CHANNEL_ID", "0") or 0)
+SPECIAL_USER_ID = int(os.getenv("SPECIAL_USER_ID", "0") or 0)

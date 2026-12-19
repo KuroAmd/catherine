@@ -1,80 +1,68 @@
-import random
 import datetime
+from typing import Optional
+
 import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 
+# Action metadata: (verb_phrase, color, aliases, waifu_pics_cat, nekos_best_cat)
+RP_ACTIONS: dict[str, tuple[str, discord.Color, tuple[str, ...], Optional[str], Optional[str]]] = {
+    "hug": ("hugs", discord.Color.pink(), ("ضم",), "hug", "hug"),
+    "kiss": ("kisses", discord.Color.purple(), ("بوس", "smooch"), "kiss", "kiss"),
+    "bite": ("bites", discord.Color.dark_gold(), ("عض",), "bite", "bite"),
+    "nom": ("noms", discord.Color.teal(), ("eat", "عم", "اكل"), "nom", "nom"),
+    "sleep": ("is sleeping zzz...", discord.Color.dark_grey(), (), None, "sleep"),
+    "yawn": ("yawns...", discord.Color.gold(), (), None, "yawn"),
+    "pat": ("pats", discord.Color.light_grey(), ("تربيت", "pat2", "ششش"), "pat", "pat"),
+    "slap": ("slaps", discord.Color.red(), ("صفع",), "slap", "slap"),
+    "poke": ("pokes", discord.Color.yellow(), ("هز",), "poke", "poke"),
+    "wink": ("winks at", discord.Color.blue(), ("غمز", "wink2", "غمزة"), "wink", "wink"),
+    "blush": ("blushes at", discord.Color.pink(), ("sss",), "blush", "blush"),
+    "cuddle": ("cuddles", discord.Color.magenta(), ("nuzzle", "شبق"), "cuddle", "cuddle"),
+    "highfive": ("high-fives", discord.Color.orange(), ("hi5", "احسنت"), "highfive", "highfive"),
+    "neko": ("nya~", discord.Color.pink(), ("nyan", "مياو"), "neko", "neko"),
+    "happy": ("is happy with", discord.Color.gold(), ("سعيد", "سعید"), "happy", "happy"),
+    "awoo": ("awoos at", discord.Color.blue(), ("احو",), "awoo", None),
+    "smug": ("smugs at", discord.Color.purple(), ("grin", "تكشير"), "smug", "smug"),
+    "smile": ("smiles at", discord.Color.green(), ("ابتسم", "يبتسم", "ابتسام"), "smile", "smile"),
+    "dance": ("dances with", discord.Color.magenta(), ("رقص",), "dance", "dance"),
+    "bully": ("bullies", discord.Color.dark_red(), ("تنمر",), "bully", None),
+    "cry": ("cries because of", discord.Color.blue(), ("بكاء", "يبكي"), "cry", "cry"),
+    "cringe": ("cringes at", discord.Color.dark_grey(), ("cringy", "كرينج"), "cringe", "cringe"),
+    "holdhand": ("holds hands with", discord.Color.pink(), ("handhold", "hands", "امسك يدي"), "handhold", "handhold"),
+    "kicking": ("kicks", discord.Color.red(), ("gtfo", "اطلع", "برا"), "kick", "kick"),
+    "glomp": ("glomps", discord.Color.orange(), ("supersad", "حزن"), "glomp", None),
+    "lick": ("licks", discord.Color.teal(), ("slurp", "لعق"), "lick", None),
+    "yeet": ("yeets", discord.Color.orange(), ("reee", "رييي"), "yeet", "yeet"),
+    "kill": ("eliminates", discord.Color.dark_red(), ("قتل",), "kill", None),
+}
+
+
 class Roleplay(commands.Cog):
-    """Social and roleplay commands with fresh anime GIFs from gifukai, nekos.best, otakugifs + purrbot."""
-
-    # gifukai actions map directly to command names (except nom → eat)
-    _gifukai_map = {
-        "hug": "hug",
-        "kiss": "kiss",
-        "bite": "bite",
-        "nom": "eat",
-        "sleep": "sleep",
-        "yawn": "yawn",
-        "pat": "pat",
-        "slap": "slap",
-        "poke": "poke",
-        "wink": "wink",
-        "blush": "blush",
-        "cuddle": "cuddle",
-        "highfive": "highfive",
-    }
-
-    # nekos.best categories (GIF-enabled ones only)
-    _nekos_categories = {
-        "hug", "kiss", "bite", "sleep", "pat", "slap", "poke",
-        "wink", "blush", "cuddle", "highfive", "cry",
-    }
-
-    # otakugifs.xyz reaction names (matches command names directly; no highfive)
-    _otakugifs_reactions = {
-        "hug", "kiss", "bite", "nom", "sleep", "yawn", "pat",
-        "slap", "poke", "wink", "blush", "cuddle",
-    }
-
-    # purrbot.site v2 SFW gif categories (matches command names directly)
-    _purrbot_reactions = {
-        "hug", "kiss", "bite", "pat", "poke", "slap",
-        "blush", "cuddle", "cry",
-    }
+    """Roleplay and social GIF commands using nekos.best, waifu.pics, otakugifs, and purrbot fallbacks."""
 
     def __init__(self, bot):
         self.bot = bot
-        self.session = aiohttp.ClientSession()
+        self.session: Optional[aiohttp.ClientSession] = None
 
-    def cog_unload(self):
-        self.bot.loop.create_task(self.session.close())
+    async def cog_load(self):
+        self.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8))
 
-    async def _fetch_gif(self, action: str) -> str:
-        """Fetch a fresh GIF URL for the given action.
+    async def cog_unload(self):
+        if self.session and not self.session.closed:
+            await self.session.close()
 
-        Tries gifukai-api first, then nekos.best v2, otakugifs.xyz,
-        and purrbot.site v2 as fallbacks.
-        Returns the direct GIF URL, or None if all sources fail.
-        """
-        # Primary: gifukai-api
-        gifukai_action = self._gifukai_map.get(action, action)
-        gifukai_url = f"https://api.gifukai.com/v1/{gifukai_action}"
-        try:
-            async with self.session.get(gifukai_url, timeout=aiohttp.ClientTimeout(total=8)) as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    if data.get("url"):
-                        return data["url"]
-        except Exception:
-            pass
+    async def _fetch_gif(self, action: str) -> Optional[str]:
+        meta = RP_ACTIONS.get(action)
+        waifu_cat = meta[3] if meta else action
+        nekos_cat = meta[4] if meta else action
 
-        # Fallback 1: nekos.best v2
-        if action in self._nekos_categories:
-            nekos_url = f"https://nekos.best/api/v2/{action}"
+        # 1. nekos.best v2
+        if nekos_cat:
             try:
-                async with self.session.get(nekos_url, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+                async with self.session.get(f"https://nekos.best/api/v2/{nekos_cat}") as resp:
                     if resp.status == 200:
                         data = await resp.json()
                         results = data.get("results", [])
@@ -83,11 +71,10 @@ class Roleplay(commands.Cog):
             except Exception:
                 pass
 
-        # Fallback 2: otakugifs.xyz
-        if action in self._otakugifs_reactions:
-            otaku_url = f"https://api.otakugifs.xyz/gif?reaction={action}"
+        # 2. waifu.pics SFW
+        if waifu_cat:
             try:
-                async with self.session.get(otaku_url, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+                async with self.session.get(f"https://api.waifu.pics/sfw/{waifu_cat}") as resp:
                     if resp.status == 200:
                         data = await resp.json()
                         if data.get("url"):
@@ -95,191 +82,120 @@ class Roleplay(commands.Cog):
             except Exception:
                 pass
 
-        # Fallback 3: purrbot.site v2
-        if action in self._purrbot_reactions:
-            purrbot_url = f"https://api.purrbot.site/v2/img/sfw/{action}/gif"
-            try:
-                async with self.session.get(purrbot_url, timeout=aiohttp.ClientTimeout(total=8)) as resp:
-                    if resp.status == 200:
-                        data = await resp.json()
-                        if data.get("link"):
-                            return data["link"]
-            except Exception:
-                pass
+        # 3. otakugifs.xyz
+        try:
+            async with self.session.get(f"https://api.otakugifs.xyz/gif?reaction={action}") as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    if data.get("url"):
+                        return data["url"]
+        except Exception:
+            pass
+
+        # 4. purrbot.site v2
+        try:
+            async with self.session.get(f"https://api.purrbot.site/v2/img/sfw/{action}/gif") as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    if data.get("link"):
+                        return data["link"]
+        except Exception:
+            pass
 
         return None
 
-    def _color(self, action: str) -> discord.Color:
-        colors = {
-            "hug": discord.Color.pink(), "kiss": discord.Color.purple(),
-            "bite": discord.Color.dark_gold(), "nom": discord.Color.teal(),
-            "sleep": discord.Color.dark_grey(), "yawn": discord.Color.gold(),
-            "pat": discord.Color.light_grey(), "slap": discord.Color.red(),
-            "poke": discord.Color.yellow(), "wink": discord.Color.blue(),
-            "blush": discord.Color.pink(), "cuddle": discord.Color.magenta(),
-            "highfive": discord.Color.orange(),
-        }
-        return colors.get(action, discord.Color.default())
-
-    async def _handle_action(self, source, action: str, user: discord.Member = None):
-        if hasattr(source, 'user'):
-            author = source.user
-            ctx = None
-            resp = source.response
-            is_slash = True
-        else:
-            author = source.author
-            ctx = source
-            resp = None
-            is_slash = False
+    async def _send_action(self, ctx: commands.Context, action: str, user: Optional[discord.Member] = None):
+        if ctx.interaction:
+            await ctx.defer()
+        verb, color, *_ = RP_ACTIONS[action]
+        author = ctx.author
         target = user or author
         gif_url = await self._fetch_gif(action)
-        color = self._color(action)
+
         embed = discord.Embed(color=color)
+        if action in ("sleep", "yawn"):
+            title = f"{target.display_name} {verb}"
+        elif action == "neko":
+            title = f"{author.display_name}: {verb}"
+        elif user is None:
+            title = f"{author.display_name} {verb} themself"
+        else:
+            title = f"{author.display_name} {verb} {target.display_name}"
+        embed.set_author(name=title)
         if gif_url:
             embed.set_image(url=gif_url)
         else:
             embed.description = f"Couldn't fetch a GIF for `{action}` right now. Try again later."
-        if action == "sleep":
-            embed.set_author(name=f"{target.display_name} is now sleeping zzz...")
-        else:
-            embed.set_author(name=f"{author.display_name} {action}s {target.display_name}")
         now = datetime.datetime.now(datetime.timezone.utc)
         embed.set_footer(
-            text=f"SoulWorker Bot • {now.strftime('%Y-%m-%d  %H:%M UTC')}",
+            text=f"Catherine RP • {now.strftime('%Y-%m-%d %H:%M UTC')}",
             icon_url=author.display_avatar.url,
         )
-        if is_slash:
-            await resp.send_message(embed=embed)
-        else:
-            await ctx.send(embed=embed)
+        await ctx.send(embed=embed)
 
-    @commands.command(name="say")
-    async def say_prefix(ctx, *, message: str):
-        """I will repeat whatever you say~."""
+    @commands.hybrid_command(name="say", aliases=["repeat", "قل"], description="Repeat a message")
+    @app_commands.describe(message="Text for Catherine to say")
+    async def say(self, ctx: commands.Context, *, message: str):
         await ctx.send(message)
 
     @commands.command(name="Sayd", hidden=True)
-    async def sayd_prefix(ctx, *, message: str):
-        """Say whatever you want but hide this command from the public~"""
+    @commands.has_permissions(manage_messages=True)
+    async def sayd(self, ctx: commands.Context, *, message: str):
+        """Send a message and delete the trigger command."""
         await ctx.send(message)
-        await ctx.message.delete()
+        try:
+            await ctx.message.delete()
+        except discord.HTTPException:
+            pass
 
-    @app_commands.command(name="hug", description="Give a virtual hug")
-    @app_commands.describe(user="User to hug")
-    async def hug_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "hug", user)
+    @commands.hybrid_command(name="scream", description="Scream text in UPPERCASE")
+    async def scream(self, ctx: commands.Context, *, content: str):
+        await ctx.send(content.upper())
 
-    @app_commands.command(name="kiss", description="Send a virtual kiss")
-    @app_commands.describe(user="User to kiss")
-    async def kiss_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "kiss", user)
+    @commands.hybrid_command(name="rp_list", description="List all available roleplay GIF commands")
+    async def rp_list(self, ctx: commands.Context):
+        names = ", ".join(f"`{k}`" for k in sorted(RP_ACTIONS.keys()))
+        embed = discord.Embed(title="🎭 Roleplay Actions", description=names, color=discord.Color.pink())
+        await ctx.send(embed=embed)
 
-    @app_commands.command(name="bite", description="Playful bite")
-    @app_commands.describe(user="User to bite")
-    async def bite_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "bite", user)
+    @app_commands.command(name="rp", description="Perform a roleplay action with an anime GIF")
+    @app_commands.describe(action="Action name (e.g. hug, kiss, pat, dance)", user="Target user (optional)")
+    async def rp_slash(self, interaction: discord.Interaction, action: str, user: Optional[discord.Member] = None):
+        act = action.lower().strip()
+        if act not in RP_ACTIONS:
+            await interaction.response.send_message(
+                f"Unknown action `{action}`. Use `/rp_list` to see all available actions.",
+                ephemeral=True,
+            )
+            return
+        ctx = await self.bot.get_context(interaction)
+        await self._send_action(ctx, act, user)
 
-    @app_commands.command(name="nom", description="Noms the user")
-    @app_commands.describe(user="User to nom")
-    async def nom_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "nom", user)
+    @rp_slash.autocomplete("action")
+    async def rp_action_autocomplete(self, interaction: discord.Interaction, current: str):
+        cur = current.lower().strip()
+        matches = [k for k in sorted(RP_ACTIONS.keys()) if cur in k][:25]
+        return [app_commands.Choice(name=k, value=k) for k in matches]
 
-    @app_commands.command(name="sleep", description="Sleepy time")
-    @app_commands.describe(user="User who is sleepy")
-    async def sleep_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "sleep", user)
+    @staticmethod
+    def _make_rp_command(action: str, verb: str, aliases: tuple[str, ...]):
+        async def _cmd(self, ctx: commands.Context, user: Optional[discord.Member] = None):
+            await self._send_action(ctx, action, user)
 
-    @app_commands.command(name="yawn", description="Yawn animation")
-    async def yawn_slash(self, interaction: discord.Interaction):
-        await self._handle_action(interaction, "yawn", None)
+        _cmd.__name__ = f"rp_{action}"
+        _cmd.__qualname__ = f"Roleplay.rp_{action}"
+        # Register as prefix commands to stay well under Discord's 100 global slash command limit
+        return commands.command(
+            name=action,
+            aliases=list(aliases),
+            help=f"Roleplay: {verb}"[:100],
+        )(_cmd)
 
-    @app_commands.command(name="pat", description="Pat someone's head")
-    @app_commands.describe(user="User to pat")
-    async def pat_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "pat", user)
 
-    @app_commands.command(name="slap", description="Slap someone")
-    @app_commands.describe(user="User to slap")
-    async def slap_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "slap", user)
-
-    @app_commands.command(name="poke", description="Poke someone")
-    @app_commands.describe(user="User to poke")
-    async def poke_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "poke", user)
-
-    @app_commands.command(name="wink", description="Wink at someone")
-    @app_commands.describe(user="User to wink at")
-    async def wink_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "wink", user)
-
-    @app_commands.command(name="blush", description="Blush")
-    @app_commands.describe(user="User to blush at")
-    async def blush_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "blush", user)
-
-    @app_commands.command(name="cuddle", description="Cuddle with someone")
-    @app_commands.describe(user="User to cuddle")
-    async def cuddle_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "cuddle", user)
-
-    @app_commands.command(name="highfive", description="High five someone")
-    @app_commands.describe(user="User to high five")
-    async def highfive_slash(self, interaction: discord.Interaction, user: discord.Member = None):
-        await self._handle_action(interaction, "highfive", user)
-
-    @commands.command(name="hug")
-    async def hug_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "hug", user)
-
-    @commands.command(name="kiss")
-    async def kiss_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "kiss", user)
-
-    @commands.command(name="bite")
-    async def bite_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "bite", user)
-
-    @commands.command(name="nom")
-    async def nom_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "nom", user)
-
-    @commands.command(name="sleep")
-    async def sleep_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "sleep", user)
-
-    @commands.command(name="yawn")
-    async def yawn_prefix(self, ctx):
-        await self._handle_action(ctx, "yawn", None)
-
-    @commands.command(name="pat")
-    async def pat_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "pat", user)
-
-    @commands.command(name="slap")
-    async def slap_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "slap", user)
-
-    @commands.command(name="poke")
-    async def poke_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "poke", user)
-
-    @commands.command(name="wink")
-    async def wink_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "wink", user)
-
-    @commands.command(name="blush")
-    async def blush_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "blush", user)
-
-    @commands.command(name="cuddle")
-    async def cuddle_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "cuddle", user)
-
-    @commands.command(name="highfive")
-    async def highfive_prefix(self, ctx, user: discord.Member = None):
-        await self._handle_action(ctx, "highfive", user)
+for _act, (_verb, _col, _aliases, *_rest) in RP_ACTIONS.items():
+    _rp_cmd = Roleplay._make_rp_command(_act, _verb, _aliases)
+    setattr(Roleplay, f"rp_{_act}", _rp_cmd)
+    Roleplay.__cog_commands__ = (*Roleplay.__cog_commands__, _rp_cmd)
 
 
 async def setup(bot):

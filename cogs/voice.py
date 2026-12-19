@@ -147,30 +147,8 @@ class Voice(commands.Cog):
         return f"{m}:{s:02d}"
 
     # ------------------------------------------------------------------
-    # Slash commands
+    # Slash commands (joinvc/leavevc remain prefix-only to keep global slash count under 100)
     # ------------------------------------------------------------------
-
-    @app_commands.command(name="joinvc", description="Join your voice channel")
-    async def joinvc_slash(self, interaction: discord.Interaction):
-        if not interaction.user.voice:
-            await interaction.response.send_message("You're not in a voice channel.", ephemeral=True)
-            return
-        vc = await interaction.user.voice.channel.connect()
-        self._players[interaction.guild_id] = vc
-        await interaction.response.send_message(f"Joined **{vc.channel.name}**", ephemeral=True)
-
-    @app_commands.command(name="leavevc", description="Leave voice channel and clear queue")
-    async def leavevc_slash(self, interaction: discord.Interaction):
-        vc = interaction.guild.voice_client
-        guild_id = interaction.guild_id
-        if vc:
-            self._get_queue(guild_id).clear()
-            self._set_now_playing(guild_id, None)
-            self._players.pop(guild_id, None)
-            await vc.disconnect()
-            await interaction.response.send_message("Left voice channel. Queue cleared.", ephemeral=True)
-        else:
-            await interaction.response.send_message("I'm not in a voice channel.", ephemeral=True)
 
     @app_commands.command(name="play", description="Search and play a song from YouTube")
     @app_commands.describe(query="Song name, artist, or YouTube URL")
@@ -412,6 +390,72 @@ class Voice(commands.Cog):
             await ctx.send("Nothing is playing right now.")
             return
         await ctx.send(f"Now playing: **{track['title']}** ({track['webpage_url']})")
+
+    # ------------------------------------------------------------------
+    # YouTube search & Lyrics (restored from old cog9.py)
+    # ------------------------------------------------------------------
+
+    @commands.hybrid_command(name="yt", aliases=["yts", "youtube", "یوتیوب"], description="Search YouTube without playing")
+    @app_commands.describe(query="Search keywords")
+    async def yt(self, ctx: commands.Context, *, query: str):
+        if ctx.interaction:
+            await ctx.defer()
+        loop = asyncio.get_event_loop()
+        opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "noplaylist": True}
+        try:
+            data = await loop.run_in_executor(
+                None,
+                lambda: yt_dlp.YoutubeDL(opts).extract_info(f"ytsearch5:{query}", download=False),
+            )
+        except Exception as e:
+            await ctx.send(f"YouTube search failed: `{e}`")
+            return
+        entries = (data or {}).get("entries") or []
+        if not entries:
+            await ctx.send("No YouTube results found.")
+            return
+        embed = discord.Embed(title=f"🔎 YouTube Search: {query}", color=discord.Color.red())
+        for i, entry in enumerate(entries[:5], 1):
+            title = entry.get("title", "Untitled")
+            url = entry.get("url") or f"https://www.youtube.com/watch?v={entry.get('id', '')}"
+            channel = entry.get("channel") or entry.get("uploader") or "Unknown"
+            dur = entry.get("duration")
+            dur_str = f"{int(dur // 60)}:{int(dur % 60):02d}" if isinstance(dur, (int, float)) else "Live/N/A"
+            embed.add_field(name=f"{i}. {title[:200]}", value=f"[Watch]({url}) • {channel} • `{dur_str}`", inline=False)
+        await ctx.send(embed=embed)
+
+    @commands.hybrid_command(name="lyrics", aliases=["lrc", "lyric", "lrcs"], description="Fetch song lyrics (format: artist - title)")
+    @app_commands.describe(query="Artist - Song title (e.g. Coldplay - Yellow)")
+    async def lyrics(self, ctx: commands.Context, *, query: str):
+        import urllib.parse
+        import aiohttp
+
+        if "-" not in query:
+            await ctx.send("Please use the format `Artist - Song Title` (e.g. `/lyrics Coldplay - Yellow`).")
+            return
+        artist, title = (part.strip() for part in query.split("-", 1))
+        if ctx.interaction:
+            await ctx.defer()
+        url = f"https://api.lyrics.ovh/v1/{urllib.parse.quote(artist)}/{urllib.parse.quote(title)}"
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
+                async with session.get(url) as resp:
+                    if resp.status != 200:
+                        await ctx.send(f"Couldn't find lyrics for **{artist} - {title}**.")
+                        return
+                    data = await resp.json()
+        except Exception:
+            await ctx.send("Lyrics API request failed.")
+            return
+        text = (data.get("lyrics") or "").strip()
+        if not text:
+            await ctx.send("No lyrics found.")
+            return
+        if len(text) > 3900:
+            text = text[:3900] + "\n..."
+        embed = discord.Embed(title=f"🎶 {artist} — {title}", description=text, color=discord.Color.purple())
+        embed.set_footer(text="Powered by lyrics.ovh")
+        await ctx.send(embed=embed)
 
 
 async def setup(bot):
