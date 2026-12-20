@@ -21,7 +21,7 @@ class Stats(commands.Cog):
         count = self.message_counts.get(interaction.user.id, 0)
         await interaction.response.send_message(f"{interaction.user.mention} has sent **{count}** messages this session.", ephemeral=True)
 
-    @commands.command(name="messagestats")
+    @commands.command(name="messagestats", help="Show your message count this session")
     async def messagestats_prefix(self, ctx):
         count = self.message_counts.get(ctx.author.id, 0)
         await ctx.send(f"{ctx.author.mention} has sent **{count}** messages this session.")
@@ -37,7 +37,7 @@ class Stats(commands.Cog):
             embed.add_field(name=f"/{cmd}", value=f"{count} uses", inline=False)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @commands.command(name="cmdstats")
+    @commands.command(name="cmdstats", help="Show command usage stats this session")
     async def cmdstats_prefix(self, ctx):
         if not self.command_counts:
             await ctx.send("No command usage data yet.")
@@ -53,7 +53,7 @@ class Stats(commands.Cog):
         seconds = total % 60
         await interaction.response.send_message(f"{interaction.user.mention} has spent **{minutes}m {seconds}s** in voice this session.", ephemeral=True)
 
-    @commands.command(name="voicestats")
+    @commands.command(name="voicestats", help="Show your voice channel time this session")
     async def voicestats_prefix(self, ctx):
         total = self.voice_time.get(ctx.author.id, 0)
         minutes = total // 60

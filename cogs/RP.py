@@ -129,7 +129,7 @@ class Roleplay(commands.Cog):
     async def say(self, ctx: commands.Context, *, message: str):
         await ctx.send(message)
 
-    @commands.command(name="Sayd", hidden=True)
+    @commands.command(name="Sayd", hidden=True, help="Send a message and delete the trigger command")
     @commands.has_permissions(manage_messages=True)
     async def sayd(self, ctx: commands.Context, *, message: str):
         """Send a message and delete the trigger command."""

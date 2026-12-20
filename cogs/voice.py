@@ -276,7 +276,7 @@ class Voice(commands.Cog):
     # Prefix commands
     # ------------------------------------------------------------------
 
-    @commands.command(name="joinvc")
+    @commands.command(name="joinvc", help="Join your current voice channel")
     async def joinvc_prefix(self, ctx):
         if ctx.author.voice:
             vc = await ctx.author.voice.channel.connect()
@@ -285,7 +285,7 @@ class Voice(commands.Cog):
         else:
             await ctx.send("You're not in a voice channel.")
 
-    @commands.command(name="leavevc")
+    @commands.command(name="leavevc", help="Leave the voice channel and clear the queue")
     async def leavevc_prefix(self, ctx):
         vc = ctx.guild.voice_client
         guild_id = ctx.guild.id
@@ -298,7 +298,7 @@ class Voice(commands.Cog):
         else:
             await ctx.send("I'm not in a voice channel.")
 
-    @commands.command(name="play")
+    @commands.command(name="play", help="Search and play a song from YouTube")
     async def play_prefix(self, ctx, *, query: str):
         if not ctx.author.voice:
             await ctx.send("You're not in a voice channel.")
@@ -322,7 +322,7 @@ class Voice(commands.Cog):
         self._get_queue(guild_id).append(track)
         await self._play_next(guild_id, ctx)
 
-    @commands.command(name="pause")
+    @commands.command(name="pause", help="Pause the currently playing track")
     async def pause_prefix(self, ctx):
         vc = ctx.guild.voice_client
         if vc and vc.is_playing():
@@ -331,7 +331,7 @@ class Voice(commands.Cog):
         else:
             await ctx.send("Nothing is playing.")
 
-    @commands.command(name="resume")
+    @commands.command(name="resume", help="Resume the paused track")
     async def resume_prefix(self, ctx):
         vc = ctx.guild.voice_client
         if vc and vc.is_paused():
@@ -340,7 +340,7 @@ class Voice(commands.Cog):
         else:
             await ctx.send("Nothing is paused.")
 
-    @commands.command(name="skip")
+    @commands.command(name="skip", help="Skip the currently playing track")
     async def skip_prefix(self, ctx):
         vc = ctx.guild.voice_client
         if vc and (vc.is_playing() or vc.is_paused()):
@@ -349,7 +349,7 @@ class Voice(commands.Cog):
         else:
             await ctx.send("Nothing is playing.")
 
-    @commands.command(name="stop")
+    @commands.command(name="stop", help="Stop playback, clear the queue, and disconnect")
     async def stop_prefix(self, ctx):
         vc = ctx.guild.voice_client
         guild_id = ctx.guild.id
@@ -363,7 +363,7 @@ class Voice(commands.Cog):
         else:
             await ctx.send("I'm not in a voice channel.")
 
-    @commands.command(name="queue")
+    @commands.command(name="queue", help="View the current music queue")
     async def queue_prefix(self, ctx):
         guild_id = ctx.guild.id
         now_playing = self._get_now_playing(guild_id)
@@ -382,7 +382,7 @@ class Voice(commands.Cog):
             lines.append("Queue is empty.")
         await ctx.send("\n".join(lines))
 
-    @commands.command(name="nowplaying")
+    @commands.command(name="nowplaying", help="Show the currently playing track")
     async def nowplaying_prefix(self, ctx):
         guild_id = ctx.guild.id
         track = self._get_now_playing(guild_id)

@@ -366,7 +366,7 @@ class Moderation(commands.Cog):
         await db.set_guild_setting(ctx.guild.id, "responding", "1" if enabled else "0")
         await ctx.send(f"Encouragement auto-replies are now **{'ON' if enabled else 'OFF'}**.")
 
-    @commands.command(name="encourage_add")
+    @commands.command(name="encourage_add", help="Add a custom encouragement message")
     @commands.has_permissions(manage_guild=True)
     async def encourage_add(self, ctx: commands.Context, *, message: str):
         items = await db.get_list_setting(ctx.guild.id, "encouragements")
@@ -374,7 +374,7 @@ class Moderation(commands.Cog):
         await db.set_list_setting(ctx.guild.id, "encouragements", items)
         await ctx.send(f"Added encouragement #{len(items)}.")
 
-    @commands.command(name="encourage_del")
+    @commands.command(name="encourage_del", help="Remove a custom encouragement by index")
     @commands.has_permissions(manage_guild=True)
     async def encourage_del(self, ctx: commands.Context, index: int):
         items = await db.get_list_setting(ctx.guild.id, "encouragements")
@@ -385,7 +385,7 @@ class Moderation(commands.Cog):
         else:
             await ctx.send(f"Index must be between 1 and {len(items)}.")
 
-    @commands.command(name="encouragements")
+    @commands.command(name="encouragements", help="List all custom encouragement messages")
     async def encourage_list(self, ctx: commands.Context):
         items = await db.get_list_setting(ctx.guild.id, "encouragements")
         if not items:
