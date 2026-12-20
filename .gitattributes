@@ -1,0 +1,26 @@
+# Auto-detect line endings for all text files
+* text=auto
+
+# Python source files
+*.py text eol=lf
+
+# Markdown documentation
+*.md text eol=lf
+
+# YAML / compose files
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# JSON / env / config files
+*.json text eol=lf
+*.env text eol=lf
+*.toml text eol=lf
+*.cfg text eol=lf
+*.ini text eol=lf
+
+# Shell scripts (keep LF)
+*.sh text eol=lf
+
+# Database / binary - leave as-is
+*.db -text
+*.sqlite -text
