@@ -304,7 +304,93 @@ class Help(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    async def _show(self, target, mod_only: bool, page: Optional[int] = None):
+    def _find_command(self, name: str):
+        key = name.lower()
+        for cmd in self.bot.commands:
+            if cmd.name == key or key in (cmd.aliases or []):
+                return cmd
+        for cmd in self.bot.tree.get_commands():
+            if cmd.name == key:
+                return cmd
+        return None
+
+    def _make_command_embed(self, cmd, mod_only: bool) -> discord.Embed:
+        if mod_only:
+            color = discord.Color.orange()
+        else:
+            color = discord.Color.blurple()
+
+        embed = discord.Embed(title=f"📋 {cmd.name}", color=color)
+
+        desc = cmd.description or cmd.help or "No description"
+        embed.description = desc
+
+        aliases = getattr(cmd, "aliases", None) or ()
+        if aliases:
+            embed.add_field(name="Aliases", value=", ".join(aliases), inline=False)
+
+        sig = ""
+        if isinstance(cmd, commands.Command) and cmd.signature:
+            sig = f" {cmd.signature}"
+        embed.add_field(
+            name="Usage",
+            value=f"`s.{cmd.name}{sig}`",
+            inline=False,
+        )
+
+        cog = cmd.cog.__class__.__name__ if cmd.cog else "Bot"
+        label = COG_LABELS.get(cog, cog)
+        embed.add_field(name="Category", value=label, inline=True)
+
+        is_mod, is_owner = _check_flags(cmd, cmd.name)
+        if is_owner:
+            embed.add_field(name="Restriction", value="🔒 Owner-only", inline=True)
+        elif is_mod:
+            embed.add_field(name="Restriction", value="🛡️ Moderator/Admin", inline=True)
+
+        if self.bot.user:
+            embed.set_author(name="Catherine", icon_url=self.bot.user.display_avatar.url)
+
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        embed.set_footer(text=f"s.help {cmd.name} • {now}")
+        return embed
+
+    async def _show(self, target, mod_only: bool, command: Optional[str] = None, page: Optional[int] = None):
+        if command:
+            cmd = self._find_command(command)
+            if not cmd:
+                content = f"Command `{command}` not found."
+                if isinstance(target, discord.Interaction):
+                    if target.response.is_done():
+                        await target.followup.send(content, ephemeral=True)
+                    else:
+                        await target.response.send_message(content, ephemeral=True)
+                else:
+                    await target.send(content)
+                return
+
+            is_mod, is_owner = _check_flags(cmd, cmd.name)
+            if mod_only and not (is_mod or is_owner):
+                content = f"`{cmd.name}` is not a moderator command. Use `s.help {cmd.name}` instead."
+                if isinstance(target, discord.Interaction):
+                    if target.response.is_done():
+                        await target.followup.send(content, ephemeral=True)
+                    else:
+                        await target.response.send_message(content, ephemeral=True)
+                else:
+                    await target.send(content)
+                return
+
+            embed = self._make_command_embed(cmd, mod_only)
+            if isinstance(target, discord.Interaction):
+                if target.response.is_done():
+                    await target.followup.send(embed=embed, ephemeral=False)
+                else:
+                    await target.response.send_message(embed=embed, ephemeral=False)
+            else:
+                await target.send(embed=embed)
+            return
+
         pages = build_command_pages(self.bot, mod_only)
         if not pages:
             content = "No commands available."
@@ -329,13 +415,13 @@ class Help(commands.Cog):
         else:
             await target.send(embed=embed, view=view)
 
-    @commands.hybrid_command(name="help", description="Show paginated help for user commands (prefix s. or slash /)")
-    async def help_cmd(self, ctx: commands.Context, page: Optional[int] = None):
-        await self._show(ctx, False, page)
+    @commands.hybrid_command(name="help", description="Show paginated help, or details for a specific command (s.help <command>)")
+    async def help_cmd(self, ctx: commands.Context, command: Optional[str] = None, page: Optional[int] = None):
+        await self._show(ctx, False, command, page)
 
-    @commands.hybrid_command(name="modhelp", aliases=["mhelp"], description="Show paginated help for moderator/admin commands")
-    async def modhelp_cmd(self, ctx: commands.Context, page: Optional[int] = None):
-        await self._show(ctx, True, page)
+    @commands.hybrid_command(name="modhelp", aliases=["mhelp"], description="Show paginated mod help, or details for a specific mod command (s.modhelp <command>)")
+    async def modhelp_cmd(self, ctx: commands.Context, command: Optional[str] = None, page: Optional[int] = None):
+        await self._show(ctx, True, command, page)
 
 
 async def setup(bot: commands.Bot):
