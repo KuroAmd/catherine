@@ -1,5 +1,7 @@
 import logging
+import os
 import pathlib
+import sys
 from collections import deque
 from itertools import cycle
 from typing import Deque, List, Optional, Set
@@ -242,7 +244,7 @@ def _read_log_lines(count: str) -> tuple[Optional[List[str]], Optional[str]]:
     return lines[-n:], None
 
 
-@bot.tree.command(name="logs", description="View the latest bot log entries (owner only)")
+@bot.tree.command(name="logs", description="View the latest bot log entries (owner only)", hidden=True)
 @app_commands.describe(count="Number of latest entries to show (1-10), or 'all' for all 10")
 async def logs_slash(interaction: discord.Interaction, count: str = "1"):
     if interaction.user.id not in OWNER_IDS:
@@ -407,6 +409,18 @@ async def Shutdown(ctx):
     except discord.HTTPException as e:
         logger.info(e)
     await bot.close()
+
+
+@bot.command(name="Restart", aliases=["reboot"], hidden=True)
+@commands.is_owner()
+async def Restart(ctx):
+    """Gracefully restart the bot process (owner only)."""
+    try:
+        await ctx.send("Restarting~")
+    except discord.HTTPException as e:
+        logger.info(e)
+    await bot.close()
+    os.execv(sys.executable, [sys.executable] + sys.argv)
 
 
 if __name__ == "__main__":
