@@ -6,7 +6,7 @@ from config import DEFAULT_PREFIXES
 from database.database import db
 
 
-class CustomCommands(commands.Cog):
+class CustomCmd(commands.Cog):
     """Per-guild custom command triggers using the server's active prefix."""
 
     def __init__(self, bot):
@@ -72,4 +72,4 @@ class CustomCommands(commands.Cog):
 
 
 async def setup(bot):
-    await bot.add_cog(CustomCommands(bot))
+    await bot.add_cog(CustomCmd(bot))

@@ -25,7 +25,7 @@ SLASH_EXTRA_COGS = {
 
 COG_LABELS = {
     "Bot": "Bot",
-    "CustomCommands": "Custom Commands",
+    "CustomCmd": "Custom Commands",
     "Economy": "Economy",
     "Fun": "Fun",
     "Games": "Games",
@@ -44,7 +44,7 @@ COG_LABELS = {
 
 COG_EMOJIS = {
     "Bot": "🤖",
-    "CustomCommands": "⚙️",
+    "CustomCmd": "⚙️",
     "Economy": "🪙",
     "Fun": "🎉",
     "Games": "🎮",
