@@ -70,6 +70,7 @@ class SoulWorkerBot(commands.Bot):
         intents = discord.Intents.all()
         super().__init__(
             command_prefix=get_prefix,
+            help_command=None,
             intents=intents,
             activity=discord.Activity(type=discord.ActivityType.playing, name="SoulWorker | s.help"),
             status=discord.Status.online,
