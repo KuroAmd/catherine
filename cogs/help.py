@@ -23,8 +23,6 @@ SLASH_EXTRA_COGS = {
     "reload": "Bot Owner",
 }
 
-MAX_PER_PAGE = 15
-
 COG_LABELS = {
     "Bot": "Bot",
     "CustomCommands": "Custom Commands",
@@ -45,6 +43,8 @@ COG_LABELS = {
 }
 
 HELP_EXCLUDE = {"help", "modhelp"}
+
+MAX_PER_PAGE = 16  # 2 per line × 8 rows = book-page style
 
 
 def _check_flags(cmd, name: str):
@@ -95,6 +95,40 @@ def _desc(cmd) -> str:
     return cmd.description or cmd.help or "No description"
 
 
+def _entry_label(entry) -> str:
+    cmd = entry["cmd"]
+    label = _label(cmd)
+    if entry["owner"]:
+        label = "🔒 " + label
+    return label
+
+
+def _entry_desc(entry) -> str:
+    return _desc(entry["cmd"])
+
+
+def _format_book_page(entries: list[dict]) -> str:
+    """Format entries 2-per-line like a book page."""
+    lines = []
+    for i in range(0, len(entries), 2):
+        left = entries[i]
+        right = entries[i + 1] if i + 1 < len(entries) else None
+
+        l_label = _entry_label(left)
+        l_desc = _entry_desc(left)
+
+        if right:
+            r_label = _entry_label(right)
+            r_desc = _entry_desc(right)
+            lines.append(f"{l_label}   {r_label}")
+            lines.append(f"   {l_desc}    {r_desc}")
+        else:
+            lines.append(l_label)
+            lines.append(f"   {l_desc}")
+        lines.append("")
+    return "\n".join(lines).rstrip()
+
+
 def build_command_pages(bot: commands.Bot, mod_only: bool):
     groups: dict[str, list[dict]] = {}
 
@@ -128,10 +162,21 @@ def build_command_pages(bot: commands.Bot, mod_only: bool):
         add(cmd, cog_name)
 
     pages = []
+
+    big_cogs = {}
+    small_cog_entries = []
+
     for cog_name in sorted(groups, key=lambda c: COG_LABELS.get(c, c).lower()):
         entries = sorted(groups[cog_name], key=lambda e: e["cmd"].name.lower())
-        total_parts = (len(entries) + MAX_PER_PAGE - 1) // MAX_PER_PAGE
         label = COG_LABELS.get(cog_name, cog_name)
+        if len(entries) >= 5:
+            big_cogs[label] = entries
+        else:
+            small_cog_entries.extend(entries)
+
+    # Big cogs (>=5 cmds): each gets its own page(s), up to MAX_PER_PAGE per page
+    for label, entries in big_cogs.items():
+        total_parts = (len(entries) + MAX_PER_PAGE - 1) // MAX_PER_PAGE
         for part in range(total_parts):
             chunk = entries[part * MAX_PER_PAGE : (part + 1) * MAX_PER_PAGE]
             pages.append(
@@ -140,8 +185,25 @@ def build_command_pages(bot: commands.Bot, mod_only: bool):
                     "part": part + 1,
                     "total_parts": total_parts,
                     "entries": chunk,
+                    "shared": False,
                 }
             )
+
+    # Small cogs (<5 cmds): combined onto shared pages, up to MAX_PER_PAGE per page
+    if small_cog_entries:
+        total_parts = (len(small_cog_entries) + MAX_PER_PAGE - 1) // MAX_PER_PAGE
+        for part in range(total_parts):
+            chunk = small_cog_entries[part * MAX_PER_PAGE : (part + 1) * MAX_PER_PAGE]
+            pages.append(
+                {
+                    "cog": "Various Commands",
+                    "part": part + 1,
+                    "total_parts": total_parts,
+                    "entries": chunk,
+                    "shared": True,
+                }
+            )
+
     return pages
 
 
@@ -161,16 +223,10 @@ def make_embed(bot: commands.Bot, page: dict, mod_only: bool, index: int, total:
     if bot.user:
         embed.set_author(name="Catherine", icon_url=bot.user.display_avatar.url)
 
-    for entry in page["entries"]:
-        cmd = entry["cmd"]
-        label = _label(cmd)
-        if entry["owner"]:
-            label += " (Owner)"
-        value = _desc(cmd)
-        value += f"\n{_usage(cmd)}"
-        if entry["owner"]:
-            value = "🔒 Owner-only\n" + value
-        embed.add_field(name=label, value=value[:1024], inline=False)
+    body = _format_book_page(page["entries"])
+    embed.description = (embed.description or "") + ("\n" if embed.description else "") + body
+    if len(embed.description) > 4090:
+        embed.description = embed.description[:4087] + "..."
 
     mod_note = " • s.modhelp for staff" if not mod_only else " • s.help for user commands"
     embed.set_footer(text=f"Page {index + 1}/{total} • s.help · s.modhelp{mod_note}")
