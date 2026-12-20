@@ -1,6 +1,7 @@
 import discord
 from discord import app_commands
 from discord.ext import commands
+from datetime import datetime
 from typing import Optional
 
 MOD_PERMS = {
@@ -89,14 +90,7 @@ def _is_hybrid(cmd) -> bool:
 
 
 def _label(cmd) -> str:
-    if isinstance(cmd, commands.Command):
-        base = f"s.{cmd.name}"
-    else:
-        base = f"/{cmd.name}"
-    aliases = getattr(cmd, "aliases", None) or ()
-    if aliases:
-        base += f" ({', '.join(aliases)})"
-    return base
+    return cmd.name
 
 
 def _usage(cmd) -> str:
@@ -117,8 +111,11 @@ def _desc(cmd) -> str:
 def _entry_label(entry) -> str:
     cmd = entry["cmd"]
     label = _label(cmd)
+    aliases = getattr(cmd, "aliases", None) or ()
+    if aliases:
+        label += f" ({', '.join(aliases)})"
     if entry["owner"]:
-        label = "🔒 " + label
+        label += " 🔒"
     return label
 
 
@@ -127,14 +124,15 @@ def _entry_desc(entry) -> str:
 
 
 def _format_book_page(entries: list[dict]) -> str:
-    """Format entries one per line with emoji bullet — clean and RTL-safe."""
+    """Format entries one per block: bold command name, description below, blank line between."""
     lines = []
     for entry in entries:
         label = _entry_label(entry)
         desc = _entry_desc(entry)
-        owner_marker = " 🔒" if entry["owner"] else ""
-        lines.append(f"• {label}{owner_marker} — {desc}")
-    return "\n".join(lines)
+        lines.append(f"• **{label}**")
+        lines.append(f"   {desc}")
+        lines.append("")
+    return "\n".join(lines).rstrip()
 
 
 def build_command_pages(bot: commands.Bot, mod_only: bool):
@@ -221,7 +219,7 @@ def make_embed(bot: commands.Bot, page: dict, mod_only: bool, index: int, total:
         color = discord.Color.orange()
     else:
         emoji = COG_EMOJIS.get(page["cog"], "📖")
-        title = f"{emoji} User Commands — {page['cog']}"
+        title = f"{emoji}  {page['cog']}"
         color = discord.Color.blurple()
 
     desc_parts = []
@@ -238,13 +236,14 @@ def make_embed(bot: commands.Bot, page: dict, mod_only: bool, index: int, total:
         embed.description = embed.description[:4087] + "..."
 
     mod_note = " • s.modhelp for staff" if not mod_only else " • s.help for user commands"
-    embed.set_footer(text=f"Page {index + 1}/{total} • s.help · s.modhelp{mod_note}")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    embed.set_footer(text=f"Page {index + 1}/{total} • s.help  {mod_note} • {now}")
     return embed
 
 
 class HelpView(discord.ui.View):
     def __init__(self, pages: list[dict], author_id: int, mod_only: bool, bot: commands.Bot):
-        super().__init__(timeout=180)
+        super().__init__(timeout=60)
         self.pages = pages
         self.index = 0
         self.author_id = author_id
@@ -292,8 +291,11 @@ class HelpView(discord.ui.View):
         await self._move(interaction, len(self.pages) - 1)
 
     async def on_timeout(self):
-        for child in self.children:
-            child.disabled = True
+        try:
+            if self.message:
+                await self.message.edit(view=None)
+        except Exception:
+            pass
 
 
 class Help(commands.Cog):
