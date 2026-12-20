@@ -18,6 +18,10 @@ TRANSLATE_API_KEY = os.getenv("TRANSLATE_API_KEY", "")
 EXCHANGERATE_API_KEY = os.getenv("EXCHANGERATE_API_KEY", "")
 WOLFRAM_APP_ID = os.getenv("WOLFRAM_APP_ID", "")
 
+# LibreTranslate — free machine translation (libretranslate.de needs no key; self-hosted can pass key)
+LIBRETRANSLATE_API_KEY = os.getenv("LIBRETRANSLATE_API_KEY", "")
+LIBRETRANSLATE_URL = os.getenv("LIBRETRANSLATE_URL", "https://libretranslate.de/translate")
+
 # Optional runtime overrides
 DB_PATH = Path(os.getenv("DB_PATH", str(BASE_DIR / "data" / "soulworker.db")))
 LOG_CHANNEL_ID = int(os.getenv("LOG_CHANNEL_ID", "0") or 0)

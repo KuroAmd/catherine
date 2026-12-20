@@ -8,7 +8,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from config import EXCHANGERATE_API_KEY, TRANSLATE_API_KEY, WOLFRAM_APP_ID
+from config import EXCHANGERATE_API_KEY, LIBRETRANSLATE_API_KEY, LIBRETRANSLATE_URL, TRANSLATE_API_KEY, WOLFRAM_APP_ID
 
 
 class Web(commands.Cog):
@@ -107,31 +107,42 @@ class Web(commands.Cog):
             "pageid": page.get("pageid"),
         }
 
-    async def _translate_text(self, text: str, target: str = "en", source: str = "auto") -> Optional[dict]:
-        if TRANSLATE_API_KEY:
-            params = {"key": TRANSLATE_API_KEY, "q": text, "target": target}
-            if source and source.lower() != "auto":
-                params["source"] = source
-            try:
-                async with self.session.post(
-                    "https://translation.googleapis.com/language/translate/v2",
-                    params=params,
-                ) as resp:
-                    if resp.status == 200:
-                        data = await resp.json()
-                        translations = data.get("data", {}).get("translations", [])
-                        if translations:
-                            tr = translations[0]
-                            return {
-                                "original": text,
-                                "translated": html.unescape(tr.get("translatedText", "")),
-                                "source": tr.get("detectedSourceLanguage", source),
-                                "target": target,
-                                "provider": "Google Translate API",
-                            }
-            except Exception:
-                pass
+    async def _translate_libretranslate(self, text: str, target: str = "en", source: str = "auto") -> Optional[dict]:
+        """Translate via LibreTranslate. The default libretranslate.de instance needs no API key."""
+        url = LIBRETRANSLATE_URL.rstrip("/")
+        if not url:
+            return None
+        payload = {"q": text, "target": target}
+        if source and source.lower() != "auto":
+            payload["source"] = source
+        if LIBRETRANSLATE_API_KEY:
+            payload["api_key"] = LIBRETRANSLATE_API_KEY
+        try:
+            async with self.session.post(url, json=payload) as resp:
+                if resp.status != 200:
+                    return None
+                data = await resp.json()
+                translated = data.get("translatedText")
+                if translated:
+                    detected = data.get("detectedSourceLanguage", source if source and source.lower() != "auto" else "auto")
+                    return {
+                        "original": text,
+                        "translated": html.unescape(translated),
+                        "source": detected,
+                        "target": target,
+                        "provider": "LibreTranslate",
+                    }
+        except Exception:
+            pass
+        return None
 
+    async def _translate_text(self, text: str, target: str = "en", source: str = "auto") -> Optional[dict]:
+        # Try LibreTranslate first (free; no key needed for public instances like libretranslate.de)
+        result = await self._translate_libretranslate(text, target=target, source=source)
+        if result:
+            return result
+
+        # Fallback: MyMemory (free, no key required)
         src_code = source if source and source.lower() != "auto" else "autodetect"
         params = {"q": text[:500], "langpair": f"{src_code}|{target}"}
         try:
