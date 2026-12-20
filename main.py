@@ -244,7 +244,7 @@ def _read_log_lines(count: str) -> tuple[Optional[List[str]], Optional[str]]:
     return lines[-n:], None
 
 
-@bot.tree.command(name="logs", description="View the latest bot log entries (owner only)", hidden=True)
+@bot.tree.command(name="logs", description="View the latest bot log entries (owner only)")
 @app_commands.describe(count="Number of latest entries to show (1-10), or 'all' for all 10")
 async def logs_slash(interaction: discord.Interaction, count: str = "1"):
     if interaction.user.id not in OWNER_IDS:
