@@ -108,22 +108,31 @@ def _entry_desc(entry) -> str:
 
 
 def _format_book_page(entries: list[dict]) -> str:
-    """Format entries 2-per-line like a book page."""
-    lines = []
-    for i in range(0, len(entries), 2):
-        left = entries[i]
-        right = entries[i + 1] if i + 1 < len(entries) else None
+    """Format entries 2-per-line with clean column alignment and a separator."""
+    pairs = [(entries[i], entries[i + 1] if i + 1 < len(entries) else None) for i in range(0, len(entries), 2)]
 
+    rows = []
+    max_label = 0
+    for left, right in pairs:
         l_label = _entry_label(left)
         l_desc = _entry_desc(left)
-
         if right:
             r_label = _entry_label(right)
             r_desc = _entry_desc(right)
-            lines.append(f"{l_label}   {r_label}")
-            lines.append(f"   {l_desc}    {r_desc}")
         else:
-            lines.append(l_label)
+            r_label = ""
+            r_desc = ""
+        max_label = max(max_label, len(l_label), len(r_label))
+        rows.append((l_label, l_desc, r_label, r_desc))
+
+    col_width = max_label + 2
+    sep = " | "
+    lines = []
+    for l_label, l_desc, r_label, r_desc in rows:
+        lines.append(f"{l_label:<{col_width}}{sep}{r_label}")
+        if r_desc:
+            lines.append(f"   {l_desc:<{col_width - 3}}{sep}{r_desc}")
+        else:
             lines.append(f"   {l_desc}")
         lines.append("")
     return "\n".join(lines).rstrip()
