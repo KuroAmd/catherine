@@ -23,7 +23,7 @@ SLASH_EXTRA_COGS = {
     "reload": "Bot Owner",
 }
 
-MAX_FIELDS = 24
+MAX_PER_PAGE = 15
 
 COG_LABELS = {
     "Bot": "Bot",
@@ -130,10 +130,10 @@ def build_command_pages(bot: commands.Bot, mod_only: bool):
     pages = []
     for cog_name in sorted(groups, key=lambda c: COG_LABELS.get(c, c).lower()):
         entries = sorted(groups[cog_name], key=lambda e: e["cmd"].name.lower())
-        total_parts = (len(entries) + MAX_FIELDS - 1) // MAX_FIELDS
+        total_parts = (len(entries) + MAX_PER_PAGE - 1) // MAX_PER_PAGE
         label = COG_LABELS.get(cog_name, cog_name)
         for part in range(total_parts):
-            chunk = entries[part * MAX_FIELDS : (part + 1) * MAX_FIELDS]
+            chunk = entries[part * MAX_PER_PAGE : (part + 1) * MAX_PER_PAGE]
             pages.append(
                 {
                     "cog": label,

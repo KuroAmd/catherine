@@ -1,6 +1,7 @@
 import contextlib
 import inspect
 import io
+import textwrap
 import traceback
 
 import discord
@@ -40,12 +41,15 @@ def split_output(content: str, limit: int = 1900) -> list[str]:
     chunks: list[str] = []
     current = ""
     for line in content.splitlines():
-        if len(line) > limit:
-            if current:
-                chunks.append(current)
-                current = ""
-            for i in range(0, len(line), limit):
-                chunks.append(line[i:i + limit])
+        # Wrap long lines at word boundaries so they don't break mid-line
+        if len(line) > limit - 4:
+            pieces = textwrap.wrap(line, width=limit - 4, break_long_words=True)
+            for piece in pieces:
+                if len(current) + len(piece) + 1 > limit:
+                    chunks.append(current)
+                    current = piece
+                else:
+                    current = f"{current}\n{piece}" if current else piece
         elif len(current) + len(line) + 1 > limit:
             chunks.append(current)
             current = line
@@ -53,7 +57,7 @@ def split_output(content: str, limit: int = 1900) -> list[str]:
             current = f"{current}\n{line}" if current else line
     if current:
         chunks.append(current)
-    return chunks
+    return [chunk.replace("```", "\`\`\`") for chunk in chunks]
 
 
 class Tools(commands.Cog):
