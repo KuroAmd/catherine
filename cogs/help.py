@@ -42,6 +42,25 @@ COG_LABELS = {
     "Web": "Web Tools",
 }
 
+COG_EMOJIS = {
+    "Bot": "🤖",
+    "CustomCommands": "⚙️",
+    "Economy": "🪙",
+    "Fun": "🎉",
+    "Games": "🎮",
+    "Leveling": "📊",
+    "Media": "🎵",
+    "Moderation": "🛡️",
+    "Polls": "📊",
+    "Roleplay": "🎭",
+    "SoulWorker": "🗡️",
+    "Stats": "📈",
+    "Tools": "🔧",
+    "Utility": "🔧",
+    "Voice": "🎵",
+    "Web": "🌐",
+}
+
 HELP_EXCLUDE = {"help", "modhelp"}
 
 MAX_PER_PAGE = 16  # 2 per line × 8 rows = book-page style
@@ -108,34 +127,14 @@ def _entry_desc(entry) -> str:
 
 
 def _format_book_page(entries: list[dict]) -> str:
-    """Format entries 2-per-line with clean column alignment and a separator."""
-    pairs = [(entries[i], entries[i + 1] if i + 1 < len(entries) else None) for i in range(0, len(entries), 2)]
-
-    rows = []
-    max_label = 0
-    for left, right in pairs:
-        l_label = _entry_label(left)
-        l_desc = _entry_desc(left)
-        if right:
-            r_label = _entry_label(right)
-            r_desc = _entry_desc(right)
-        else:
-            r_label = ""
-            r_desc = ""
-        max_label = max(max_label, len(l_label), len(r_label))
-        rows.append((l_label, l_desc, r_label, r_desc))
-
-    col_width = max_label + 2
-    sep = " | "
+    """Format entries one per line with emoji bullet — clean and RTL-safe."""
     lines = []
-    for l_label, l_desc, r_label, r_desc in rows:
-        lines.append(f"{l_label:<{col_width}}{sep}{r_label}")
-        if r_desc:
-            lines.append(f"   {l_desc:<{col_width - 3}}{sep}{r_desc}")
-        else:
-            lines.append(f"   {l_desc}")
-        lines.append("")
-    return "\n".join(lines).rstrip()
+    for entry in entries:
+        label = _entry_label(entry)
+        desc = _entry_desc(entry)
+        owner_marker = " 🔒" if entry["owner"] else ""
+        lines.append(f"• {label}{owner_marker} — {desc}")
+    return "\n".join(lines)
 
 
 def build_command_pages(bot: commands.Bot, mod_only: bool):
@@ -221,7 +220,8 @@ def make_embed(bot: commands.Bot, page: dict, mod_only: bool, index: int, total:
         title = f"🛡️ Moderator & Admin — {page['cog']}"
         color = discord.Color.orange()
     else:
-        title = f"📖 User Commands — {page['cog']}"
+        emoji = COG_EMOJIS.get(page["cog"], "📖")
+        title = f"{emoji} User Commands — {page['cog']}"
         color = discord.Color.blurple()
 
     desc_parts = []
