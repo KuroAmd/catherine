@@ -201,7 +201,7 @@ class Utility(commands.Cog):
     async def menu(self, ctx: commands.Context):
         await ctx.send("Pick your team role below!", view=TeamSelectView())
 
-    @commands.hybrid_command(name="sync", description="Sync application commands (owner only)")
+    @commands.hybrid_command(name="sync", description="Sync application commands (owner only)", hidden=True)
     async def sync(self, ctx: commands.Context):
         if ctx.author.id not in OWNER_IDS:
             await ctx.send("Owner-only command.")

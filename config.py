@@ -1,9 +1,13 @@
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# Secrets & config come strictly from environment variables (no .env file required)
+# Load .env for local development; production uses shell/secrets env vars
+load_dotenv(BASE_DIR / ".env", override=False)
+
+# Secrets & config from environment variables (.env for local, shell/secrets for prod)
 TOKEN = os.getenv("DISCORD_TOKEN", "")
 GUILD_ID = int(os.getenv("GUILD_ID", "0") or 0)
 OWNER_IDS = [
