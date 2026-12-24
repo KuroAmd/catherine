@@ -1,6 +1,7 @@
 import logging
 import os
 import pathlib
+import subprocess
 import sys
 from collections import deque
 from itertools import cycle
@@ -408,19 +409,34 @@ async def Shutdown(ctx):
         await ctx.send("Byebye~")
     except discord.HTTPException as e:
         logger.info(e)
+    logger.info(f"Shutdown requested by {ctx.author} — closing bot.")
     await bot.close()
 
 
-@bot.command(name="Restart", aliases=["reboot"], hidden=True)
+@bot.command(name="Restart", aliases=["Reboot"], hidden=True)
 @commands.is_owner()
 async def Restart(ctx):
-    """Gracefully restart the bot process (owner only)."""
+    """Restart the bot process (owner only).
+
+    In Docker the container has restart: unless-stopped, so a clean process
+    exit is enough. Outside Docker (local dev), a fresh detached process is
+    spawned before exiting, because os.execv is POSIX-only and cannot be
+    relied on after the event loop has started tearing down.
+    """
     try:
         await ctx.send("Restarting~")
     except discord.HTTPException as e:
         logger.info(e)
-    await bot.close()
-    os.execv(sys.executable, [sys.executable] + sys.argv)
+    logger.info(f"Restart requested by {ctx.author} — closing bot.")
+    if os.name == "nt":
+        # Windows: spawn the replacement process BEFORE closing so it is
+        # guaranteed to exist even if loop teardown cancels this task.
+        subprocess.Popen([sys.executable] + sys.argv, cwd=os.getcwd())
+        await bot.close()
+        os._exit(0)
+    else:
+        await bot.close()
+        os.execv(sys.executable, [sys.executable] + sys.argv)
 
 
 if __name__ == "__main__":

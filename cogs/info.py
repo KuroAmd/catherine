@@ -38,7 +38,7 @@ class Info(commands.Cog):
                             "temp_F": curr.get("temp_F"),
                             "weatherDesc": curr.get("weatherDesc", [{}])[0].get("value", ""),
                             "humidity": curr.get("humidity"),
-                            "wind": curr.get("windSpeed", [{}])[0].get("mph", ""),
+                            "wind": curr.get("windSpeed", ""),
                         }
         except Exception:
             pass
@@ -174,16 +174,22 @@ class Info(commands.Cog):
             if definitions:
                 defi = definitions[0]
                 definition = defi.get("definition", "")
-                example = defi.get("example", "")
                 embed.add_field(
-                    name=f"{part_of_speech}",
+                    name=part_of_speech,
                     value=f"*{definition}*",
                     inline=False,
                 )
+        footer_text = f"Found {len(meanings)} meanings for {word}" if len(meanings) > 1 else None
+        for meaning in meanings[:3]:
+            for defi in meaning.get("definitions", [])[:1]:
+                example = defi.get("example")
                 if example:
-                    embed.set_footer(text=f"Example: {example}")
-        if len(meanings) > 1:
-            embed.set_footer(text=f"Found {len(meanings)} meanings for {word}")
+                    footer_text = f"Example: {example}"
+                    break
+            if footer_text and "Example:" in footer_text:
+                break
+        if footer_text:
+            embed.set_footer(text=footer_text)
         await ctx.send(embed=embed)
 
 

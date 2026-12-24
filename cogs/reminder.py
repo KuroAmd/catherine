@@ -1,5 +1,6 @@
 import re
 import discord
+from discord import app_commands
 from discord.ext import commands, tasks
 from datetime import datetime, timedelta, timezone
 
@@ -21,6 +22,8 @@ class ReminderCog(commands.Cog):
 
     def __init__(self, bot):
         self.bot = bot
+
+    def cog_load(self):
         self._reminder_check.start()
 
     def cog_unload(self):
@@ -46,17 +49,21 @@ class ReminderCog(commands.Cog):
             await db._conn.execute("DELETE FROM reminders WHERE id=?", (reminder_id,))
         await db._conn.commit()
 
-    @commands.hybrid_command(
-        name="remind", aliases=["reminder"], description="Set a reminder (e.g. /remind 10m Buy milk)"
-    )
-    async def set_reminder(self, ctx: commands.Context, *, arg: str):
-        parts = arg.split(" ", 1)
-        if len(parts) < 2:
-            await ctx.send("Usage: `s.remind <duration> <text>`\nExample: `s.remind 5m Buy milk`")
-            return
+    @_reminder_check.before_loop
+    async def before_reminder_check(self):
+        await self.bot.wait_until_ready()
 
-        duration_str, reminder_text = parts[0], parts[1]
-        seconds = parse_time_duration(duration_str)
+    @commands.hybrid_command(
+        name="remind",
+        aliases=["reminder"],
+        description="Set a reminder (e.g. /remind 10m Buy milk)",
+    )
+    @app_commands.describe(
+        duration="How long from now (e.g. 5m, 2h, 1d)",
+        text="What to remind you about",
+    )
+    async def set_reminder(self, ctx: commands.Context, duration: str, *, text: str):
+        seconds = parse_time_duration(duration)
         if seconds is None:
             await ctx.send(
                 "Invalid duration format. Use `s`, `m`, `h`, or `d` (e.g. `5m`, `2h`, `1d`, `30s`)."
@@ -66,12 +73,12 @@ class ReminderCog(commands.Cog):
         run_at = (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat()
         await db._conn.execute(
             "INSERT INTO reminders (user_id, channel_id, message, run_at) VALUES (?, ?, ?, ?)",
-            (ctx.author.id, ctx.channel.id, reminder_text, run_at),
+            (ctx.author.id, ctx.channel.id, text, run_at),
         )
         await db._conn.commit()
 
         await ctx.send(
-            f"✅ Reminder set! I'll remind you in `{duration_str}`: \"{reminder_text}\""
+            f"✅ Reminder set! I'll remind you in `{duration}`: \"{text}\""
         )
 
     @commands.hybrid_command(name="reminders", description="List all your active reminders")
