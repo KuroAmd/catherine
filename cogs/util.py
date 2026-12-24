@@ -61,7 +61,7 @@ class Utility(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.hybrid_command(name="userinfo", aliases=["ui", "user", "مستخدم"], description="Get user information")
+    @commands.hybrid_command(name="userinfo", aliases=["ui", "user"], description="Get user information")
     @app_commands.describe(user="Member to inspect")
     async def userinfo(self, ctx: commands.Context, user: Optional[discord.Member] = None):
         target = user or ctx.author
@@ -93,7 +93,7 @@ class Utility(commands.Cog):
         embed.set_footer(text=f"Requested by {ctx.author}", icon_url=ctx.author.display_avatar.url)
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="serverinfo", aliases=["server", "سرفر"], description="Get server information")
+    @commands.hybrid_command(name="serverinfo", aliases=["server"], description="Get server information")
     async def serverinfo(self, ctx: commands.Context):
         guild = ctx.guild
         if not guild:
@@ -111,7 +111,7 @@ class Utility(commands.Cog):
         embed.set_footer(text=f"Requested by {ctx.author}", icon_url=ctx.author.display_avatar.url)
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="avatar", aliases=["av", "pfp", "بروفايل", "صورة"], description="Display a user's avatar")
+    @commands.hybrid_command(name="avatar", aliases=["av", "pfp"], description="Display a user's avatar")
     @app_commands.describe(user="User to get avatar for")
     async def avatar(self, ctx: commands.Context, user: Optional[discord.User] = None):
         target = user or ctx.author
@@ -119,7 +119,7 @@ class Utility(commands.Cog):
         embed.set_image(url=target.display_avatar.url)
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="clock", aliases=["الساعة", "ساعة", "الوقت"], description="Show the current UTC/GMT clock")
+    @commands.hybrid_command(name="clock", description="Show the current UTC/GMT clock")
     async def clock(self, ctx: commands.Context):
         now = datetime.datetime.now(datetime.timezone.utc)
         mood = await self.bot.get_mood(ctx.guild.id) if ctx.guild and hasattr(self.bot, "get_mood") else ""
@@ -131,7 +131,7 @@ class Utility(commands.Cog):
         )
         await ctx.send(embed=embed)
 
-    @commands.command(name="roles", aliases=["دور", "ادوار"], help="List roles in this server")
+    @commands.command(name="roles", help="List roles in this server")
     async def roles(self, ctx: commands.Context):
         if not ctx.guild:
             await ctx.send("Run this command in a server.")
@@ -158,7 +158,7 @@ class Utility(commands.Cog):
         embed.set_image(url=url)
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="invite", aliases=["b_inv", "لینک"], description="Generate a bot invite link")
+    @commands.hybrid_command(name="invite", aliases=["b_inv"], description="Generate a bot invite link")
     @app_commands.describe(admin="Include Administrator permission?")
     async def invite(self, ctx: commands.Context, admin: bool = False):
         perms = discord.Permissions(administrator=True) if admin else discord.Permissions.none()
@@ -171,7 +171,7 @@ class Utility(commands.Cog):
         )
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="choose", aliases=["اختر", "اختیار"], description="Pick randomly from comma-separated options")
+    @commands.hybrid_command(name="choose", description="Pick randomly from comma-separated options")
     @app_commands.describe(options="Comma-separated options (e.g. pizza, sushi, ramen)")
     async def choose(self, ctx: commands.Context, *, options: str):
         choices = [o.strip() for o in options.split(",") if o.strip()]

@@ -9,34 +9,34 @@ from discord.ext import commands
 
 # Action metadata: (verb_phrase, color, aliases, waifu_pics_cat, nekos_best_cat)
 RP_ACTIONS: dict[str, tuple[str, discord.Color, tuple[str, ...], Optional[str], Optional[str]]] = {
-    "hug": ("hugs", discord.Color.pink(), ("ضم",), "hug", "hug"),
-    "kiss": ("kisses", discord.Color.purple(), ("بوس", "smooch"), "kiss", "kiss"),
-    "bite": ("bites", discord.Color.dark_gold(), ("عض",), "bite", "bite"),
-    "nom": ("noms", discord.Color.teal(), ("eat", "عم", "اكل"), "nom", "nom"),
+    "hug": ("hugs", discord.Color.pink(), (), "hug", "hug"),
+    "kiss": ("kisses", discord.Color.purple(), ("smooch",), "kiss", "kiss"),
+    "bite": ("bites", discord.Color.dark_gold(), (), "bite", "bite"),
+    "nom": ("noms", discord.Color.teal(), ("eat",), "nom", "nom"),
     "sleep": ("is sleeping zzz...", discord.Color.dark_grey(), (), None, "sleep"),
     "yawn": ("yawns...", discord.Color.gold(), (), None, "yawn"),
-    "pat": ("pats", discord.Color.light_grey(), ("تربيت", "pat2", "ششش"), "pat", "pat"),
-    "slap": ("slaps", discord.Color.red(), ("صفع",), "slap", "slap"),
-    "poke": ("pokes", discord.Color.yellow(), ("هز",), "poke", "poke"),
-    "wink": ("winks at", discord.Color.blue(), ("غمز", "wink2", "غمزة"), "wink", "wink"),
+    "pat": ("pats", discord.Color.light_grey(), ("pat2",), "pat", "pat"),
+    "slap": ("slaps", discord.Color.red(), (), "slap", "slap"),
+    "poke": ("pokes", discord.Color.yellow(), (), "poke", "poke"),
+    "wink": ("winks at", discord.Color.blue(), ("wink2",), "wink", "wink"),
     "blush": ("blushes at", discord.Color.pink(), ("sss",), "blush", "blush"),
-    "cuddle": ("cuddles", discord.Color.magenta(), ("nuzzle", "شبق"), "cuddle", "cuddle"),
-    "highfive": ("high-fives", discord.Color.orange(), ("hi5", "احسنت"), "highfive", "highfive"),
-    "neko": ("nya~", discord.Color.pink(), ("nyan", "مياو"), "neko", "neko"),
-    "happy": ("is happy with", discord.Color.gold(), ("سعيد", "سعید"), "happy", "happy"),
-    "awoo": ("awoos at", discord.Color.blue(), ("احو",), "awoo", None),
-    "smug": ("smugs at", discord.Color.purple(), ("grin", "تكشير"), "smug", "smug"),
-    "smile": ("smiles at", discord.Color.green(), ("ابتسم", "يبتسم", "ابتسام"), "smile", "smile"),
-    "dance": ("dances with", discord.Color.magenta(), ("رقص",), "dance", "dance"),
-    "bully": ("bullies", discord.Color.dark_red(), ("تنمر",), "bully", None),
-    "cry": ("cries because of", discord.Color.blue(), ("بكاء", "يبكي"), "cry", "cry"),
-    "cringe": ("cringes at", discord.Color.dark_grey(), ("cringy", "كرينج"), "cringe", "cringe"),
-    "holdhand": ("holds hands with", discord.Color.pink(), ("handhold", "hands", "امسك يدي"), "handhold", "handhold"),
-    "kicking": ("kicks", discord.Color.red(), ("gtfo", "اطلع", "برا"), "kick", "kick"),
-    "glomp": ("glomps", discord.Color.orange(), ("supersad", "حزن"), "glomp", None),
-    "lick": ("licks", discord.Color.teal(), ("slurp", "لعق"), "lick", None),
-    "yeet": ("yeets", discord.Color.orange(), ("reee", "رييي"), "yeet", "yeet"),
-    "kill": ("eliminates", discord.Color.dark_red(), ("قتل",), "kill", None),
+    "cuddle": ("cuddles", discord.Color.magenta(), ("nuzzle",), "cuddle", "cuddle"),
+    "highfive": ("high-fives", discord.Color.orange(), ("hi5",), "highfive", "highfive"),
+    "neko": ("nya~", discord.Color.pink(), ("nyan",), "neko", "neko"),
+    "happy": ("is happy with", discord.Color.gold(), (), "happy", "happy"),
+    "awoo": ("awoos at", discord.Color.blue(), (), "awoo", None),
+    "smug": ("smugs at", discord.Color.purple(), ("grin",), "smug", "smug"),
+    "smile": ("smiles at", discord.Color.green(), (), "smile", "smile"),
+    "dance": ("dances with", discord.Color.magenta(), (), "dance", "dance"),
+    "bully": ("bullies", discord.Color.dark_red(), (), "bully", None),
+    "cry": ("cries because of", discord.Color.blue(), (), "cry", "cry"),
+    "cringe": ("cringes at", discord.Color.dark_grey(), ("cringy",), "cringe", "cringe"),
+    "holdhand": ("holds hands with", discord.Color.pink(), ("handhold", "hands"), "handhold", "handhold"),
+    "kicking": ("kicks", discord.Color.red(), ("gtfo",), "kick", "kick"),
+    "glomp": ("glomps", discord.Color.orange(), ("supersad",), "glomp", None),
+    "lick": ("licks", discord.Color.teal(), ("slurp",), "lick", None),
+    "yeet": ("yeets", discord.Color.orange(), ("reee",), "yeet", "yeet"),
+    "kill": ("eliminates", discord.Color.dark_red(), (), "kill", None),
 }
 
 
@@ -124,7 +124,7 @@ class Roleplay(commands.Cog):
         )
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="say", aliases=["repeat", "قل"], description="Repeat a message")
+    @commands.hybrid_command(name="say", aliases=["repeat"], description="Repeat a message")
     @app_commands.describe(message="Text for Catherine to say")
     async def say(self, ctx: commands.Context, *, message: str):
         await ctx.send(message)

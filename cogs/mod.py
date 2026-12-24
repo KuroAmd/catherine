@@ -65,7 +65,7 @@ class Moderation(commands.Cog):
     # Message cleanup & moderation
     # ------------------------------------------------------------------
 
-    @commands.hybrid_command(name="clear", aliases=["purge", "محو"], description="Clear messages from the channel (1-100)")
+    @commands.hybrid_command(name="clear", aliases=["purge"], description="Clear messages from the channel (1-100)")
     @app_commands.describe(amount="Number of messages to clear (1-100)")
     @commands.has_permissions(manage_messages=True)
     async def clear(self, ctx: commands.Context, amount: int = 5):
@@ -122,7 +122,7 @@ class Moderation(commands.Cog):
         except discord.Forbidden:
             await ctx.send("I don't have permission to unban this user.")
 
-    @commands.hybrid_command(name="kick", aliases=["طرد"], description="Kick a member from the server")
+    @commands.hybrid_command(name="kick", description="Kick a member from the server")
     @app_commands.describe(user="Member to kick", reason="Reason for kick")
     @commands.has_permissions(kick_members=True)
     async def kick(self, ctx: commands.Context, user: discord.Member, *, reason: str = "No reason provided"):
@@ -159,7 +159,7 @@ class Moderation(commands.Cog):
         except discord.HTTPException as e:
             await ctx.send(f"Failed to soft-ban: {e}")
 
-    @commands.hybrid_command(name="mute", aliases=["tempmute", "اسکات"], description="Timeout (mute) a member")
+    @commands.hybrid_command(name="mute", aliases=["tempmute"], description="Timeout (mute) a member")
     @app_commands.describe(user="Member to mute", duration="Duration in minutes (1-40320)", reason="Reason")
     @commands.has_permissions(moderate_members=True)
     async def mute(self, ctx: commands.Context, user: discord.Member, duration: int = 10, *, reason: str = "No reason provided"):

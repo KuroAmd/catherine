@@ -11,7 +11,7 @@ CHARACTER_STORIES = {
         "weapon": "Hope & a handmade wire ring",
         "wiki": "https://soulworkeronline.fandom.com/wiki/Catherine",
         "color": discord.Color.gold(),
-        "aliases": ("kat", "cat", "كاثرين"),
+        "aliases": ("kat", "cat"),
         "thoughts": (
             "Me? I'm just Catherine — Aaron's daughter and a rookie SoulForcer who wants to help "
             "everyone in Candus City! I was pulled into the Great Void when I was little, where I met "
@@ -27,7 +27,7 @@ CHARACTER_STORIES = {
         "weapon": "Soulum Sword",
         "wiki": "https://soulworkeronline.fandom.com/wiki/Haru_Estia",
         "color": discord.Color.blue(),
-        "aliases": ("haru", "estia", "هارو"),
+        "aliases": ("haru", "estia"),
         "thoughts": (
             "Haru is the kind of person you naturally trust in a crisis! Even when she's scared or "
             "still hurting from everything she lost before the Void, she picks up that huge Soulum Sword "
@@ -41,7 +41,7 @@ CHARACTER_STORIES = {
         "weapon": "Gun Jazz (Dual Pistols)",
         "wiki": "https://soulworkeronline.fandom.com/wiki/Erwin_Arclight",
         "color": discord.Color.teal(),
-        "aliases": ("erwin", "arclight", "ايروين", "إروين"),
+        "aliases": ("erwin", "arclight"),
         "thoughts": (
             "What Erwin is to me? First time I saw him, he inspired me! He acts like a flashy, "
             "overconfident flirt, and he gets so flustered whenever I tell him honestly how I feel... "
@@ -57,7 +57,7 @@ CHARACTER_STORIES = {
         "weapon": "Mist Scythe",
         "wiki": "https://soulworkeronline.fandom.com/wiki/Lily_Bloommerchen",
         "color": discord.Color.purple(),
-        "aliases": ("lily", "lilly", "bloommerchen", "ليلي"),
+        "aliases": ("lily", "lilly", "bloommerchen"),
         "thoughts": (
             "Lily scares me a little when she starts laughing in the middle of a fight with that giant "
             "scythe... but I know she wasn't always like that. She used to be gentle before betrayal "
@@ -71,7 +71,7 @@ CHARACTER_STORIES = {
         "weapon": "Howling Guitar",
         "wiki": "https://soulworkeronline.fandom.com/wiki/Stella_Unibell",
         "color": discord.Color.magenta(),
-        "aliases": ("stella", "unibell", "ستيلا"),
+        "aliases": ("stella", "unibell"),
         "thoughts": (
             "Stella is my precious friend from the Great Void! I gave her a Burning Red action figure "
             "back when we were both trapped in the dark, and she's kept such a sweet, hopeful heart "
@@ -85,7 +85,7 @@ CHARACTER_STORIES = {
         "weapon": "Spirit Arms (Gauntlets)",
         "wiki": "https://soulworkeronline.fandom.com/wiki/Jin_Seipatsu",
         "color": discord.Color.orange(),
-        "aliases": ("jin", "seipatsu", "جين"),
+        "aliases": ("jin", "seipatsu"),
         "thoughts": (
             "Jin is like the dependable big brother of the whole squad! He's righteous, hardworking, "
             "and always ready to throw himself between a friend and a SoulDreg. Sometimes I worry he "
@@ -99,7 +99,7 @@ CHARACTER_STORIES = {
         "weapon": "Hammer Stol",
         "wiki": "https://soulworkeronline.fandom.com/wiki/Iris_Yuma",
         "color": discord.Color.red(),
-        "aliases": ("iris", "yuma", "ايريس", "إيريس"),
+        "aliases": ("iris", "yuma"),
         "thoughts": (
             "Iris is super fiery and hates being told what to do by adults — honestly, after what she "
             "went through with her strict family, I can't blame her! Don't let her sharp temper and "
@@ -113,7 +113,7 @@ CHARACTER_STORIES = {
         "weapon": "Soul Blade (Tachi)",
         "wiki": "https://soulworkeronline.fandom.com/wiki/Chii_Aruel",
         "color": discord.Color.dark_teal(),
-        "aliases": ("chii", "aruel", "تشي"),
+        "aliases": ("chii", "aruel"),
         "thoughts": (
             "Chii is so unique — part wandering SoulDreg, part cat, and yet she fights with incredible "
             "grace and determination! She acts independent and sharp like a stray cat, still figuring "
@@ -127,7 +127,7 @@ CHARACTER_STORIES = {
         "weapon": "Soul Spear",
         "wiki": "https://soulworkeronline.fandom.com/wiki/Ephnel",
         "color": discord.Color.dark_gold(),
-        "aliases": ("ephnel", "ايفنيل", "إيفنيل"),
+        "aliases": ("ephnel",),
         "thoughts": (
             "Ephnel is all sass, sarcasm, and street smarts! She pretends she only cares about staying "
             "paid and alive, and rolls her eyes at big heroic speeches — but when push comes to shove, "
@@ -141,7 +141,7 @@ CHARACTER_STORIES = {
         "weapon": "Sniper Rifle",
         "wiki": "https://soulworkeronline.fandom.com/wiki/Lee_Nabi",
         "color": discord.Color.dark_grey(),
-        "aliases": ("nabi", "lee nabi", "نابي"),
+        "aliases": ("nabi", "lee nabi"),
         "thoughts": (
             "Poor Nabi... she's so quiet and disciplined because of how harshly she was raised under "
             "the Starry Forest Lords. She follows orders like a machine, barely letting herself feel "
@@ -155,7 +155,7 @@ CHARACTER_STORIES = {
         "weapon": "Giant Scissors",
         "wiki": "https://soulworkeronline.fandom.com/wiki/Dhana_Opini",
         "color": discord.Color.dark_magenta(),
-        "aliases": ("dhana", "opini", "دانا"),
+        "aliases": ("dhana", "opini"),
         "thoughts": (
             "Dhana arrived later than the rest of us, wielding those wild giant scissors with total "
             "focus! Cloudream keeps throwing harder battles at every new SoulWorker who steps out of "
@@ -179,7 +179,7 @@ class SoulWorker(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @commands.hybrid_command(name="story", aliases=["lore", "قصة"], description="Ask Catherine what she thinks of a SoulWorker main character")
+    @commands.hybrid_command(name="story", aliases=["lore"], description="Ask Catherine what she thinks of a SoulWorker main character")
     @app_commands.describe(character="Character name (or 'list' to see everyone)")
     async def story(
         self,

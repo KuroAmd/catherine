@@ -395,7 +395,7 @@ class Voice(commands.Cog):
     # YouTube search & Lyrics (restored from old cog9.py)
     # ------------------------------------------------------------------
 
-    @commands.hybrid_command(name="yt", aliases=["yts", "youtube", "یوتیوب"], description="Search YouTube without playing")
+    @commands.hybrid_command(name="yt", aliases=["yts", "youtube"], description="Search YouTube without playing")
     @app_commands.describe(query="Search keywords")
     async def yt(self, ctx: commands.Context, *, query: str):
         if ctx.interaction:

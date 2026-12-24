@@ -166,7 +166,7 @@ class Web(commands.Cog):
     # Wikipedia commands
     # ------------------------------------------------------------------
 
-    @commands.hybrid_command(name="wiki", aliases=["wiki-search", "ويكي"], description="Search Wikipedia")
+    @commands.hybrid_command(name="wiki", aliases=["wiki-search"], description="Search Wikipedia")
     @app_commands.describe(query="Topic to search on Wikipedia")
     async def wiki(self, ctx: commands.Context, *, query: str):
         if ctx.interaction:
@@ -238,7 +238,7 @@ class Web(commands.Cog):
     # Translate (+ 🏳️ flag reaction auto-translate)
     # ------------------------------------------------------------------
 
-    @commands.hybrid_command(name="translate", aliases=["tr", "tran", "ترجم"], description="Translate text (Google API or free MyMemory fallback)")
+    @commands.hybrid_command(name="translate", aliases=["tr", "tran"], description="Translate text (Google API or free MyMemory fallback)")
     @app_commands.describe(target="Target language code (e.g. en, ar, ja, fr)", text="Text to translate", source="Source language code (default: auto)")
     async def translate(self, ctx: commands.Context, target: str, *, text: str, source: str = "auto"):
         if ctx.interaction:
@@ -364,7 +364,7 @@ class Web(commands.Cog):
     # WolframAlpha Short Answers API
     # ------------------------------------------------------------------
 
-    @commands.hybrid_command(name="wolfram", aliases=["wa", "maths", "ولفرام"], description="Query WolframAlpha (requires WOLFRAM_APP_ID in .env)")
+    @commands.hybrid_command(name="wolfram", aliases=["wa", "maths"], description="Query WolframAlpha (requires WOLFRAM_APP_ID in .env)")
     @app_commands.describe(query="Question or math expression")
     async def wolfram(self, ctx: commands.Context, *, query: str):
         if not WOLFRAM_APP_ID:

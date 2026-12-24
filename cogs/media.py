@@ -62,7 +62,7 @@ class Media(commands.Cog):
         embed.set_footer(text="Powered by Dog CEO API")
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="animal", aliases=["animalfact", "afact", "حیوانات"], description="Get a fun animal fact and picture")
+    @commands.hybrid_command(name="animal", aliases=["animalfact", "afact"], description="Get a fun animal fact and picture")
     @app_commands.describe(animal="Animal name (dog, cat, panda, fox, bird, koala, kangaroo, red_panda, raccoon)")
     async def animal(self, ctx: commands.Context, animal: str = "fox"):
         name = animal.lower().strip().replace(" ", "_")
@@ -90,7 +90,7 @@ class Media(commands.Cog):
         embed.set_footer(text="Powered by some-random-api.com")
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="meme", aliases=["میم"], description="Get a random meme from Reddit")
+    @commands.hybrid_command(name="meme", description="Get a random meme from Reddit")
     @app_commands.describe(subreddit="Optional subreddit name")
     async def meme(self, ctx: commands.Context, subreddit: Optional[str] = None):
         if ctx.interaction:
@@ -114,7 +114,7 @@ class Media(commands.Cog):
         embed.set_footer(text=f"r/{data.get('subreddit', 'memes')} • 👍 {data.get('ups', 0)}")
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="anime", aliases=["انيمي", "انیمه"], description="Search anime info via AniList GraphQL API")
+    @commands.hybrid_command(name="anime", description="Search anime info via AniList GraphQL API")
     @app_commands.describe(query="Anime title to search")
     async def anime(self, ctx: commands.Context, *, query: str):
         if ctx.interaction:
@@ -163,7 +163,7 @@ class Media(commands.Cog):
         embed.set_footer(text="Powered by AniList GraphQL API")
         await ctx.send(embed=embed)
 
-    @commands.hybrid_command(name="wasted", aliases=["انتهی", "بوري"], description="Apply a GTA Wasted overlay to a user's avatar")
+    @commands.hybrid_command(name="wasted", description="Apply a GTA Wasted overlay to a user's avatar")
     @app_commands.describe(user="Target user (defaults to you)")
     async def wasted(self, ctx: commands.Context, user: Optional[discord.Member] = None):
         if ctx.interaction:
@@ -181,7 +181,7 @@ class Media(commands.Cog):
         except Exception:
             await ctx.send("Image overlay API failed.")
 
-    @commands.hybrid_command(name="inspire", aliases=["quote_api", "الهام"], description="Get an inspirational quote")
+    @commands.hybrid_command(name="inspire", aliases=["quote_api"], description="Get an inspirational quote")
     async def inspire(self, ctx: commands.Context):
         if ctx.interaction:
             await ctx.defer()

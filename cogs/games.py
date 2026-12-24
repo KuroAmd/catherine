@@ -20,12 +20,6 @@ HANGMAN_STAGES = [
     "```\n  +---+\n  |   |\n  O   |\n /|\\  |\n / \\  |\n      |\n=========```",
 ]
 
-ARABIC_WORDS = [
-    "محارب", "الروح", "سيف", "قمر", "نجوم", "صداقة", "أمل", "شجاعة",
-    "مغامرة", "سماء", "بحر", "برمجة", "ذكاء", "مدينة", "سحابة", "كتاب",
-]
-
-
 class TicTacToeButton(discord.ui.Button):
     def __init__(self, row: int, col: int):
         super().__init__(style=discord.ButtonStyle.secondary, label="\u200b", row=row)
@@ -252,7 +246,7 @@ class Games(commands.Cog):
     # Hangman
     # ------------------------------------------------------------------
 
-    @commands.hybrid_command(name="hangman", aliases=["h", "المشنقة", "الجلاد"], description="Start a hangman game")
+    @commands.hybrid_command(name="hangman", aliases=["h"], description="Start a hangman game")
     @app_commands.describe(difficulty="Difficulty: easy, medium, or hard")
     async def hangman(self, ctx: commands.Context, difficulty: Literal["easy", "medium", "hard"] = "medium"):
         key = self._game_key(ctx)
@@ -367,7 +361,7 @@ class Games(commands.Cog):
     # Tic-Tac-Toe (interactive buttons)
     # ------------------------------------------------------------------
 
-    @commands.hybrid_command(name="tictactoe", aliases=["ttt", "xno", "اکس"], description="Play interactive button Tic-Tac-Toe")
+    @commands.hybrid_command(name="tictactoe", aliases=["ttt", "xno"], description="Play interactive button Tic-Tac-Toe")
     @app_commands.describe(opponent="Member to play against")
     async def tictactoe(self, ctx: commands.Context, opponent: discord.Member):
         if opponent.bot:
@@ -386,12 +380,12 @@ class Games(commands.Cog):
     # Words speed-typing game (EN / AR) — restored from old cog3.py
     # ------------------------------------------------------------------
 
-    @commands.hybrid_command(name="words", aliases=["كلمه", "كلمة", "اسرع", "کلمه"], description="Speed-typing word challenge (English or Arabic)")
-    @app_commands.describe(language="Language: en or ar", seconds="Time limit in seconds (3-30)")
-    async def words(self, ctx: commands.Context, language: Literal["en", "ar"] = "ar", seconds: int = 7):
+    @commands.hybrid_command(name="words", description="Speed-typing word challenge")
+    @app_commands.describe(seconds="Time limit in seconds (3-30)")
+    async def words(self, ctx: commands.Context, seconds: int = 7):
         seconds = max(3, min(30, seconds))
-        word = random.choice(ARABIC_WORDS) if language == "ar" else self._pick_word("medium")
-        prompt = f"اكتب خلال {seconds} ثوانٍ!" if language == "ar" else f"Type this within {seconds} seconds!"
+        word = self._pick_word("medium")
+        prompt = f"Type this within {seconds} seconds!"
         embed = discord.Embed(title=word, description=prompt, color=discord.Color.gold())
         await ctx.send(embed=embed)
 
@@ -400,10 +394,10 @@ class Games(commands.Cog):
 
         try:
             msg = await self.bot.wait_for("message", check=check, timeout=seconds)
-            win_text = f"أحسنت {msg.author.mention}! 🎉" if language == "ar" else f"Nice one, {msg.author.mention}! 🎉"
+            win_text = f"Nice one, {msg.author.mention}! 🎉"
             await msg.reply(win_text)
         except asyncio.TimeoutError:
-            timeout_text = f"انتهى الوقت! الكلمة كانت: **{word}**" if language == "ar" else f"Time's up! The word was: **{word}**"
+            timeout_text = f"Time's up! The word was: **{word}**"
             await ctx.send(timeout_text)
 
 

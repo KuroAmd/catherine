@@ -267,7 +267,7 @@ async def ping_slash(interaction: discord.Interaction):
     await interaction.response.send_message(f"Pong! 🏓 Latency: **{latency}ms**{mood}", ephemeral=True)
 
 
-@bot.command(name="ping", aliases=["pong", "بنج"])
+@bot.command(name="ping", aliases=["pong"])
 async def ping_prefix(ctx):
     latency = round(bot.latency * 1000)
     mood = await bot.get_mood(ctx.guild.id if ctx.guild else None)
