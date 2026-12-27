@@ -18,7 +18,8 @@ class Info(commands.Cog):
 
     async def cog_load(self):
         self.session = aiohttp.ClientSession(
-            timeout=aiohttp.ClientTimeout(total=10)
+            headers={"Accept-Encoding": "gzip, deflate", "User-Agent": "DiscordBot/2.0 (discord.py)"},
+            timeout=aiohttp.ClientTimeout(total=10),
         )
 
     async def cog_unload(self):

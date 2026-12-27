@@ -1,8 +1,15 @@
 import asyncio
+import logging
+import urllib.parse
+from typing import Optional
+
+import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands
 import yt_dlp
+
+logger = logging.getLogger("catherine.voice")
 
 
 class Voice(commands.Cog):
@@ -10,11 +17,27 @@ class Voice(commands.Cog):
 
     def __init__(self, bot):
         self.bot = bot
+        self.session: Optional[aiohttp.ClientSession] = None
         # Per-guild music state
         self._queues: dict[int, list[dict]] = {}
         self._players: dict[int, discord.VoiceClient] = {}
         self._now_playing: dict[int, dict] = {}
         self._locks: dict[int, asyncio.Lock] = {}
+
+    async def cog_load(self):
+        self.session = aiohttp.ClientSession(
+            headers={"Accept-Encoding": "gzip, deflate", "User-Agent": "DiscordBot/2.0 (discord.py)"},
+            timeout=aiohttp.ClientTimeout(total=10),
+        )
+
+    async def cog_unload(self):
+        if self.session and not self.session.closed:
+            await self.session.close()
+
+    async def cog_check(self, ctx: commands.Context) -> bool:
+        if ctx.guild is None:
+            raise commands.NoPrivateMessage()
+        return True
 
     def _get_lock(self, guild_id: int) -> asyncio.Lock:
         if guild_id not in self._locks:
@@ -103,15 +126,10 @@ class Voice(commands.Cog):
 
         def after_play(error):
             if error:
-                print(f"[Voice] Playback error for guild {guild_id}: {error}")
-            # Schedule next track
-            fut = asyncio.run_coroutine_threadsafe(
+                logger.warning(f"[Voice] Playback error for guild {guild_id}: {error}")
+            asyncio.run_coroutine_threadsafe(
                 self._play_next(guild_id, interaction_or_ctx), self.bot.loop
             )
-            try:
-                fut.result()
-            except Exception:
-                pass
 
         vc.play(source, after=after_play)
 
@@ -128,8 +146,15 @@ class Voice(commands.Cog):
         embed.add_field(name="Remaining in Queue", value=str(len(queue)), inline=True)
 
         try:
-            if hasattr(interaction_or_ctx, "response"):
-                await interaction_or_ctx.response.send_message(embed=embed, ephemeral=True)
+            if isinstance(interaction_or_ctx, discord.Interaction):
+                if not interaction_or_ctx.response.is_done():
+                    await interaction_or_ctx.response.send_message(embed=embed)
+                else:
+                    try:
+                        await interaction_or_ctx.followup.send(embed=embed)
+                    except discord.HTTPException:
+                        if interaction_or_ctx.channel:
+                            await interaction_or_ctx.channel.send(embed=embed)
             else:
                 await interaction_or_ctx.send(embed=embed)
         except Exception:
@@ -427,9 +452,6 @@ class Voice(commands.Cog):
     @commands.hybrid_command(name="lyrics", aliases=["lrc", "lyric", "lrcs"], description="Fetch song lyrics (format: artist - title)")
     @app_commands.describe(query="Artist - Song title (e.g. Coldplay - Yellow)")
     async def lyrics(self, ctx: commands.Context, *, query: str):
-        import urllib.parse
-        import aiohttp
-
         if "-" not in query:
             await ctx.send("Please use the format `Artist - Song Title` (e.g. `/lyrics Coldplay - Yellow`).")
             return
@@ -438,12 +460,11 @@ class Voice(commands.Cog):
             await ctx.defer()
         url = f"https://api.lyrics.ovh/v1/{urllib.parse.quote(artist)}/{urllib.parse.quote(title)}"
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
-                async with session.get(url) as resp:
-                    if resp.status != 200:
-                        await ctx.send(f"Couldn't find lyrics for **{artist} - {title}**.")
-                        return
-                    data = await resp.json()
+            async with self.session.get(url) as resp:
+                if resp.status != 200:
+                    await ctx.send(f"Couldn't find lyrics for **{artist} - {title}**.")
+                    return
+                data = await resp.json()
         except Exception:
             await ctx.send("Lyrics API request failed.")
             return

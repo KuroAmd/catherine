@@ -378,7 +378,9 @@ class SoulWorkerBot(commands.Bot):
                     f"Unknown command `{used_prefix}{invoked}`. Use `{used_prefix}help` to see available commands."
                 )
             return
-        if isinstance(error, commands.MissingPermissions):
+        if isinstance(error, commands.NoPrivateMessage):
+            await ctx.send("This command can only be used inside a server.")
+        elif isinstance(error, commands.MissingPermissions):
             await ctx.send("You don't have permission to use this command.")
         elif isinstance(error, commands.CommandOnCooldown):
             await ctx.send(f"This command is on cooldown. Try again in {error.retry_after:.1f}s.")

@@ -434,17 +434,19 @@ class Help(commands.Cog):
                 await target.send(content)
             return
 
-        idx = 1 if page is None else max(1, min(int(page), len(pages))) - 1
+        idx = 0 if page is None else max(1, min(int(page), len(pages))) - 1
         view = HelpView(pages, target.user.id if isinstance(target, discord.Interaction) else target.author.id, mod_only, self.bot)
         embed = make_embed(self.bot, pages[idx], mod_only, idx, len(pages))
 
         if isinstance(target, discord.Interaction):
             if target.response.is_done():
-                await target.followup.send(embed=embed, view=view, ephemeral=False)
+                msg = await target.followup.send(embed=embed, view=view, ephemeral=False, wait=True)
             else:
                 await target.response.send_message(embed=embed, view=view, ephemeral=False)
+                msg = await target.original_response()
         else:
-            await target.send(embed=embed, view=view)
+            msg = await target.send(embed=embed, view=view)
+        view.message = msg
 
     @commands.hybrid_command(name="help", description="Show paginated help, or details for a specific command (s.help <command>)")
     async def help_cmd(self, ctx: commands.Context, command: Optional[str] = None, page: Optional[int] = None):

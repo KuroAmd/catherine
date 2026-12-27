@@ -8,7 +8,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from config import EXCHANGERATE_API_KEY, LIBRETRANSLATE_API_KEY, LIBRETRANSLATE_URL, TRANSLATE_API_KEY, WOLFRAM_APP_ID
+from config import EXCHANGERATE_API_KEY, LIBRETRANSLATE_API_KEY, LIBRETRANSLATE_URL, WOLFRAM_APP_ID
 
 
 class Web(commands.Cog):
@@ -238,7 +238,7 @@ class Web(commands.Cog):
     # Translate (+ 🏳️ flag reaction auto-translate)
     # ------------------------------------------------------------------
 
-    @commands.hybrid_command(name="translate", aliases=["tr", "tran"], description="Translate text (Google API or free MyMemory fallback)")
+    @commands.hybrid_command(name="translate", aliases=["tr", "tran"], description="Translate text (LibreTranslate or free MyMemory fallback)")
     @app_commands.describe(target="Target language code (e.g. en, ar, ja, fr)", text="Text to translate", source="Source language code (default: auto)")
     async def translate(self, ctx: commands.Context, target: str, *, text: str, source: str = "auto"):
         if ctx.interaction:

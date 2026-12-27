@@ -14,6 +14,11 @@ class Polls(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
+    async def cog_check(self, ctx: commands.Context) -> bool:
+        if ctx.guild is None:
+            raise commands.NoPrivateMessage()
+        return True
+
     @commands.hybrid_command(name="suggest", description="Submit a suggestion to the server's suggestion channel")
     @app_commands.describe(text="Your suggestion")
     async def suggest(self, ctx: commands.Context, *, text: str):

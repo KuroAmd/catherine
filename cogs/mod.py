@@ -25,6 +25,11 @@ class Moderation(commands.Cog):
         self.bot = bot
         self.afk_users: dict[int, str] = {}
 
+    async def cog_check(self, ctx: commands.Context) -> bool:
+        if ctx.guild is None:
+            raise commands.NoPrivateMessage()
+        return True
+
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------

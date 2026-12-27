@@ -12,6 +12,11 @@ class CustomCmd(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
+    async def cog_check(self, ctx: commands.Context) -> bool:
+        if ctx.guild is None:
+            raise commands.NoPrivateMessage()
+        return True
+
     async def _guild_prefix(self, guild_id: int) -> str:
         custom = await db.get_guild_setting(guild_id, "prefix")
         return custom or DEFAULT_PREFIXES[0]

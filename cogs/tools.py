@@ -57,7 +57,7 @@ def split_output(content: str, limit: int = 1900) -> list[str]:
             current = f"{current}\n{line}" if current else line
     if current:
         chunks.append(current)
-    return [chunk.replace("```", "\`\`\`") for chunk in chunks]
+    return [chunk.replace("```", "`\u200b``") for chunk in chunks]
 
 
 class Tools(commands.Cog):
