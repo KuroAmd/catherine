@@ -15,13 +15,28 @@ MOD_PERMS = {
     "administrator",
 }
 
-OWNER_NAMES = {"evaluate", "eval", "source", "sync", "logs", "load", "unload", "reload"}
+OWNER_NAMES = {
+    "evaluate",
+    "eval",
+    "source",
+    "sync",
+    "logs",
+    "load",
+    "unload",
+    "reload",
+    "terminal",
+    "term",
+    "console",
+    "terminal_autopost",
+    "termpost",
+}
 SLASH_EXTRA_COGS = {
     "rp": "Roleplay",
     "logs": "Bot Owner",
     "load": "Bot Owner",
     "unload": "Bot Owner",
     "reload": "Bot Owner",
+    "terminal": "Bot Owner",
 }
 
 COG_LABELS = {
@@ -30,6 +45,7 @@ COG_LABELS = {
     "Economy": "Economy",
     "Fun": "Fun",
     "Games": "Games",
+    "GitHubCog": "GitHub",
     "Info": "Info & Utilities",
     "Leveling": "Leveling",
     "Media": "Media",
@@ -47,23 +63,34 @@ COG_LABELS = {
 
 COG_EMOJIS = {
     "Bot": "🤖",
+    "Bot Owner": "🔒",
     "CustomCmd": "⚙️",
+    "Custom Commands": "⚙️",
     "Economy": "🪙",
     "Fun": "🎉",
     "Games": "🎮",
+    "GitHubCog": "🐙",
+    "GitHub": "🐙",
     "Info": "📋",
+    "Info & Utilities": "📋",
     "Leveling": "📊",
     "Media": "🎵",
     "Moderation": "🛡️",
     "Polls": "📊",
+    "Polls & Suggestions": "📊",
     "ReminderCog": "⏰",
+    "Reminders": "⏰",
     "Roleplay": "🎭",
     "SoulWorker": "🗡️",
+    "SoulWorker Story": "🗡️",
     "Stats": "📈",
     "Tools": "🔧",
+    "Bot Tools": "🔧",
     "Utility": "🔧",
     "Voice": "🎵",
+    "Voice & Music": "🎵",
     "Web": "🌐",
+    "Web Tools": "🌐",
 }
 
 HELP_EXCLUDE = {"help", "modhelp"}
@@ -90,7 +117,7 @@ def _check_flags(cmd, name: str):
 
 
 def _is_hybrid(cmd) -> bool:
-    return isinstance(cmd, commands.HybridCommand)
+    return isinstance(cmd, (commands.HybridCommand, commands.HybridGroup))
 
 
 def _label(cmd) -> str:

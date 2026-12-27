@@ -1,16 +1,27 @@
+import io
 import logging
 import os
 import pathlib
+import re
 import subprocess
 import sys
+import threading
 from collections import deque
 from itertools import cycle
-from typing import Deque, List, Optional, Set
+from typing import Deque, List, Optional, Set, Tuple
 
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
-from config import TOKEN, GUILD_ID, OWNER_IDS, DEFAULT_PREFIXES, SPECIAL_USER_ID
+from config import (
+    DEFAULT_PREFIXES,
+    GUILD_ID,
+    OWNER_IDS,
+    SPECIAL_USER_ID,
+    TERMINAL_AUTOPOST_SECONDS,
+    TERMINAL_CHANNEL_ID,
+    TOKEN,
+)
 from database.database import db
 
 PROJECT_DIR = pathlib.Path(__file__).resolve().parent
@@ -18,6 +29,84 @@ COGS_DIR = PROJECT_DIR / "cogs"
 
 (PROJECT_DIR / "logs").mkdir(exist_ok=True)
 (PROJECT_DIR / "data").mkdir(exist_ok=True)
+
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+class TerminalBuffer:
+    """Thread-safe rolling buffer capturing stdout/stderr terminal lines."""
+
+    def __init__(self, maxlen: int = 500):
+        self._lines: Deque[Tuple[int, str]] = deque(maxlen=maxlen)
+        self._seq: int = 0
+        self._lock = threading.Lock()
+
+    def append_line(self, line: str) -> None:
+        cleaned = _ANSI_RE.sub("", line).rstrip("\r\n")
+        if not cleaned.strip():
+            return
+        with self._lock:
+            self._seq += 1
+            self._lines.append((self._seq, cleaned))
+
+    def get_latest(self, amount: int = 10) -> List[str]:
+        with self._lock:
+            if amount <= 0:
+                return []
+            return [text for _, text in list(self._lines)[-amount:]]
+
+    def get_since(self, last_seq: int) -> Tuple[List[str], int]:
+        with self._lock:
+            new_lines = [text for seq, text in self._lines if seq > last_seq]
+            return new_lines, self._seq
+
+
+class _TeeStream(io.TextIOBase):
+    """Mirrors writes to the real stream while recording complete lines into TerminalBuffer."""
+
+    def __init__(self, stream, buffer: TerminalBuffer):
+        self._stream = stream
+        self._buffer = buffer
+        self._partial = ""
+        self._lock = threading.Lock()
+
+    @property
+    def encoding(self):
+        return getattr(self._stream, "encoding", "utf-8")
+
+    def isatty(self):
+        return getattr(self._stream, "isatty", lambda: False)()
+
+    def writable(self):
+        return True
+
+    def write(self, data: str) -> int:
+        if not isinstance(data, str):
+            data = str(data)
+        try:
+            self._stream.write(data)
+        except Exception:
+            pass
+        normalized = data.replace("\r\n", "\n").replace("\r", "\n")
+        with self._lock:
+            self._partial += normalized
+            while "\n" in self._partial:
+                line, self._partial = self._partial.split("\n", 1)
+                self._buffer.append_line(line)
+        return len(data)
+
+    def flush(self) -> None:
+        try:
+            self._stream.flush()
+        except Exception:
+            pass
+
+
+terminal_buffer = TerminalBuffer(maxlen=500)
+if not isinstance(sys.stdout, _TeeStream):
+    sys.stdout = _TeeStream(sys.stdout, terminal_buffer)
+if not isinstance(sys.stderr, _TeeStream):
+    sys.stderr = _TeeStream(sys.stderr, terminal_buffer)
 
 logger = logging.getLogger("catherine")
 
@@ -81,6 +170,7 @@ class SoulWorkerBot(commands.Bot):
         )
         self.cogs_dir = COGS_DIR
         self._log_history: Deque[str] = deque(maxlen=10)
+        self._terminal_last_seq: int = 0
         self._status_cycle = cycle([
             discord.Game("Working the soul"),
             discord.Game("SoulWorker | s.help"),
@@ -153,6 +243,8 @@ class SoulWorkerBot(commands.Bot):
                 failed += 1
 
         logger.info(f"Extensions loaded: {loaded} succeeded, {failed} failed.")
+        if not self.terminal_autopost.is_running():
+            self.terminal_autopost.start()
 
     async def on_ready(self):
         logger.info(f"Bot is online as {self.user} (ID: {self.user.id})")
@@ -182,7 +274,51 @@ class SoulWorkerBot(commands.Bot):
     async def status_monitor(self):
         await self.change_presence(activity=next(self._status_cycle))
 
+    async def _resolve_terminal_channel_id(self) -> int:
+        if db._conn is not None:
+            enabled = await db.get_guild_setting(0, "terminal_autopost")
+            if enabled == "0":
+                return 0
+            override = await db.get_guild_setting(0, "terminal_channel_id")
+            if override and override.isdigit():
+                return int(override)
+        return TERMINAL_CHANNEL_ID
+
+    @tasks.loop(seconds=TERMINAL_AUTOPOST_SECONDS)
+    async def terminal_autopost(self):
+        channel_id = await self._resolve_terminal_channel_id()
+        if not channel_id:
+            # Keep cursor current so toggling on later doesn't dump stale backlog
+            _, self._terminal_last_seq = terminal_buffer.get_since(self._terminal_last_seq)
+            return
+
+        new_lines, new_seq = terminal_buffer.get_since(self._terminal_last_seq)
+        self._terminal_last_seq = new_seq
+        if not new_lines:
+            return
+
+        channel = self.get_channel(channel_id)
+        if channel is None:
+            try:
+                channel = await self.fetch_channel(channel_id)
+            except Exception:
+                return
+
+        for chunk in _chunk_terminal_lines(new_lines):
+            try:
+                await channel.send(f"```log\n{chunk}\n```")
+            except Exception:
+                break
+
+    @terminal_autopost.before_loop
+    async def _before_terminal_autopost(self):
+        await self.wait_until_ready()
+
     async def close(self):
+        if self.terminal_autopost.is_running():
+            self.terminal_autopost.cancel()
+        if self.status_monitor.is_running():
+            self.status_monitor.cancel()
         await db.close()
         await super().close()
 
@@ -223,6 +359,30 @@ class SoulWorkerBot(commands.Bot):
 bot = SoulWorkerBot()
 
 
+def _chunk_terminal_lines(lines: List[str], limit: int = 1900) -> List[str]:
+    """Split terminal lines into Discord-safe chunks with triple-backticks escaped."""
+    if not lines:
+        return []
+    chunks: List[str] = []
+    current = ""
+    for raw in lines:
+        line = raw.replace("```", "`\u200b``")
+        if len(line) > limit:
+            if current:
+                chunks.append(current)
+                current = ""
+            for i in range(0, len(line), limit):
+                chunks.append(line[i : i + limit])
+        elif len(current) + len(line) + 1 > limit:
+            chunks.append(current)
+            current = line
+        else:
+            current = f"{current}\n{line}" if current else line
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 def _read_log_lines(count: str) -> tuple[Optional[List[str]], Optional[str]]:
     if count.lower() != "all":
         try:
@@ -259,6 +419,64 @@ async def logs_slash(interaction: discord.Interaction, count: str = "1"):
     for i, line in enumerate(lines[:10], 1):
         embed.add_field(name=f"Log {i}", value=(line or "(empty)")[:1024], inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+@bot.tree.command(name="terminal", description="Show latest bot terminal output lines (owner only)")
+@app_commands.describe(amount="Number of latest terminal lines to show (1-100, default: 10)")
+async def terminal_slash(interaction: discord.Interaction, amount: int = 10):
+    if interaction.user.id not in OWNER_IDS:
+        await interaction.response.send_message("Owner-only command.", ephemeral=True)
+        return
+    count = max(1, min(100, amount))
+    lines = terminal_buffer.get_latest(count)
+    if not lines:
+        await interaction.response.send_message("No terminal output captured yet.", ephemeral=True)
+        return
+    chunks = _chunk_terminal_lines(lines)
+    await interaction.response.send_message(f"```log\n{chunks[0]}\n```", ephemeral=True)
+    for chunk in chunks[1:]:
+        await interaction.followup.send(f"```log\n{chunk}\n```", ephemeral=True)
+
+
+@bot.command(name="terminal", aliases=["term", "console"], hidden=True)
+@commands.is_owner()
+async def terminal_prefix(ctx: commands.Context, amount: int = 10):
+    """Show latest bot terminal output lines (owner only)."""
+    count = max(1, min(100, amount))
+    lines = terminal_buffer.get_latest(count)
+    if not lines:
+        await ctx.send("No terminal output captured yet.", delete_after=10)
+        return
+    for chunk in _chunk_terminal_lines(lines):
+        await ctx.send(f"```log\n{chunk}\n```")
+
+
+@bot.command(name="terminal_autopost", aliases=["termpost"], hidden=True)
+@commands.is_owner()
+async def terminal_autopost_cmd(ctx: commands.Context, target: Optional[str] = None):
+    """Configure or inspect terminal auto-posting (on/off/#channel/status)."""
+    if target is None or target.lower() == "status":
+        ch_id = await bot._resolve_terminal_channel_id()
+        state = f"Enabled → <#{ch_id}> (`{ch_id}`)" if ch_id else "Disabled (set `TERMINAL_CHANNEL_ID` or pass a channel)"
+        await ctx.send(f"Terminal auto-post: {state} • Interval: `{TERMINAL_AUTOPOST_SECONDS}s`")
+        return
+    arg = target.strip().lower()
+    if arg in ("off", "disable", "0"):
+        await db.set_guild_setting(0, "terminal_autopost", "0")
+        await ctx.send("Terminal auto-post **disabled**.")
+        return
+    if arg in ("on", "enable", "1"):
+        await db.set_guild_setting(0, "terminal_autopost", "1")
+        ch_id = await bot._resolve_terminal_channel_id()
+        await ctx.send(f"Terminal auto-post **enabled** (channel: {f'<#{ch_id}>' if ch_id else 'not set — set TERMINAL_CHANNEL_ID'})." )
+        return
+    digits = re.sub(r"\D", "", target)
+    if not digits:
+        await ctx.send("Usage: `s.terminal_autopost [on|off|#channel|status]`")
+        return
+    await db.set_guild_setting(0, "terminal_channel_id", digits)
+    await db.set_guild_setting(0, "terminal_autopost", "1")
+    await ctx.send(f"Terminal auto-post channel set to <#{digits}> (`{digits}`).")
 
 
 @bot.tree.command(name="ping", description="Check bot latency")

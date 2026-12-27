@@ -53,6 +53,11 @@ async def init_schema(conn):
             message TEXT,
             run_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS github_links (
+            discord_user_id INTEGER PRIMARY KEY,
+            github_username TEXT NOT NULL,
+            linked_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
     """)
     await conn.commit()
 
@@ -160,3 +165,31 @@ class db:
     @staticmethod
     async def set_list_setting(guild_id, key, items: list[str]):
         await db.set_guild_setting(guild_id, key, json.dumps(items, ensure_ascii=False))
+
+    @staticmethod
+    async def set_github_link(discord_user_id: int, github_username: str):
+        await db._conn.execute(
+            "INSERT INTO github_links (discord_user_id, github_username) VALUES (?, ?) "
+            "ON CONFLICT(discord_user_id) DO UPDATE SET github_username=excluded.github_username, linked_at=CURRENT_TIMESTAMP",
+            (discord_user_id, github_username),
+        )
+        await db._conn.commit()
+
+    @staticmethod
+    async def get_github_link(discord_user_id: int):
+        if db._conn is None:
+            return None
+        async with db._conn.execute(
+            "SELECT github_username FROM github_links WHERE discord_user_id=?",
+            (discord_user_id,),
+        ) as row:
+            d = await row.fetchone()
+            return d["github_username"] if d else None
+
+    @staticmethod
+    async def delete_github_link(discord_user_id: int):
+        await db._conn.execute(
+            "DELETE FROM github_links WHERE discord_user_id=?",
+            (discord_user_id,),
+        )
+        await db._conn.commit()

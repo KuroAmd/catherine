@@ -26,6 +26,16 @@ WOLFRAM_APP_ID = os.getenv("WOLFRAM_APP_ID", "")
 LIBRETRANSLATE_API_KEY = os.getenv("LIBRETRANSLATE_API_KEY", "")
 LIBRETRANSLATE_URL = os.getenv("LIBRETRANSLATE_URL", "https://libretranslate.de/translate")
 
+# Terminal output auto-post
+TERMINAL_CHANNEL_ID = int(os.getenv("TERMINAL_CHANNEL_ID", "0") or 0)
+TERMINAL_AUTOPOST_SECONDS = max(10, int(os.getenv("TERMINAL_AUTOPOST_SECONDS", "15") or 15))
+
+# GitHub integration & activity auto-post
+GITHUB_USERNAME = os.getenv("GITHUB_USERNAME", "").strip()
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+GITHUB_CHANNEL_ID = int(os.getenv("GITHUB_CHANNEL_ID", "0") or 0)
+GITHUB_POLL_SECONDS = max(30, int(os.getenv("GITHUB_POLL_SECONDS", "120") or 120))
+
 # Optional runtime overrides
 DB_PATH = Path(os.getenv("DB_PATH", str(BASE_DIR / "data" / "soulworker.db")))
 LOG_CHANNEL_ID = int(os.getenv("LOG_CHANNEL_ID", "0") or 0)
