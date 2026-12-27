@@ -15,7 +15,7 @@ OWNER_IDS = [
     for x in os.getenv("OWNER_IDS", "").split(",")
     if x.strip().isdigit()
 ]
-DEFAULT_PREFIXES = ("s.", "sw!")
+DEFAULT_PREFIX = "s."
 
 # Optional API keys
 TRANSLATE_API_KEY = os.getenv("TRANSLATE_API_KEY", "")

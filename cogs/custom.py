@@ -2,7 +2,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from config import DEFAULT_PREFIXES
+from config import DEFAULT_PREFIX
 from database.database import db
 
 
@@ -19,7 +19,7 @@ class CustomCmd(commands.Cog):
 
     async def _guild_prefix(self, guild_id: int) -> str:
         custom = await db.get_guild_setting(guild_id, "prefix")
-        return custom or DEFAULT_PREFIXES[0]
+        return custom or DEFAULT_PREFIX
 
     @commands.hybrid_command(name="addcommand", description="Add a custom trigger/response command")
     @app_commands.describe(trigger="Trigger word (without prefix)", response="Reply text")

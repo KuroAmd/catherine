@@ -15,7 +15,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 from config import (
-    DEFAULT_PREFIXES,
+    DEFAULT_PREFIX,
     GUILD_ID,
     OWNER_IDS,
     SPECIAL_USER_ID,
@@ -150,11 +150,11 @@ logging.basicConfig(
 
 
 async def get_prefix(bot: commands.Bot, message: discord.Message):
-    prefixes = list(DEFAULT_PREFIXES)
+    prefixes = [DEFAULT_PREFIX]
     if message.guild and db._conn is not None:
         custom = await db.get_guild_setting(message.guild.id, "prefix")
-        if custom and custom not in prefixes:
-            prefixes.insert(0, custom)
+        if custom:
+            prefixes = [custom]
     return commands.when_mentioned_or(*prefixes)(bot, message)
 
 
@@ -264,7 +264,7 @@ class SoulWorkerBot(commands.Bot):
                 if message.guild and db._conn is not None
                 else None
             )
-            prefix_display = custom or DEFAULT_PREFIXES[0]
+            prefix_display = custom or DEFAULT_PREFIX
             await message.channel.send(
                 f"Hi {message.author.mention}! My prefix is **`{prefix_display}`** (or use `/` slash commands){mood}",
                 delete_after=15,
@@ -365,7 +365,7 @@ class SoulWorkerBot(commands.Bot):
             if ctx.guild and db._conn is not None:
                 if await db.get_guild_setting(ctx.guild.id, f"custom_cmd:{invoked}"):
                     return
-            used_prefix = ctx.prefix if ctx.prefix and not ctx.prefix.startswith("<@") else DEFAULT_PREFIXES[0]
+            used_prefix = ctx.prefix if ctx.prefix and not ctx.prefix.startswith("<@") else DEFAULT_PREFIX
             suggestions = await self._suggest_commands(ctx, invoked)
             if suggestions:
                 formatted = ", ".join(f"`{used_prefix}{name}`" for name in suggestions)
