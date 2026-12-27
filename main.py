@@ -253,24 +253,6 @@ class SoulWorkerBot(commands.Bot):
         if not self.status_monitor.is_running():
             self.status_monitor.start()
 
-    async def on_message(self, message: discord.Message):
-        if message.author.bot:
-            return
-        # Respond with prefix when solely mentioned
-        if self.user and message.content.strip() in (f"<@{self.user.id}>", f"<@!{self.user.id}>"):
-            mood = await self.get_mood(message.guild.id if message.guild else None)
-            custom = (
-                await db.get_guild_setting(message.guild.id, "prefix")
-                if message.guild and db._conn is not None
-                else None
-            )
-            prefix_display = custom or DEFAULT_PREFIX
-            await message.channel.send(
-                f"Hi {message.author.mention}! My prefix is **`{prefix_display}`** (or use `/` slash commands){mood}",
-                delete_after=15,
-            )
-        await self.process_commands(message)
-
     @tasks.loop(minutes=20)
     async def status_monitor(self):
         await self.change_presence(activity=next(self._status_cycle))
@@ -546,6 +528,17 @@ async def ping_prefix(ctx):
     latency = round(bot.latency * 1000)
     mood = await bot.get_mood(ctx.guild.id if ctx.guild else None)
     await ctx.send(f"Pong! 🏓 Latency: **{latency}ms**{mood}")
+
+
+@bot.command(name="prefix", help="Show the active command prefix for this server")
+async def prefix_cmd(ctx):
+    custom = (
+        await db.get_guild_setting(ctx.guild.id, "prefix")
+        if ctx.guild and db._conn is not None
+        else None
+    )
+    active = custom or DEFAULT_PREFIX
+    await ctx.send(f"Prefix is **`{active}`** (mentioning me or using `/` slash commands also works).")
 
 
 @bot.command(name="mode", hidden=True)
