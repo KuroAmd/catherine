@@ -367,7 +367,8 @@ class SoulWorkerBot(commands.Bot):
         elif isinstance(error, commands.CommandOnCooldown):
             await ctx.send(f"This command is on cooldown. Try again in {error.retry_after:.1f}s.")
         elif isinstance(error, commands.MissingRequiredArgument):
-            await ctx.send(f"Missing argument: `{error.param.name}`. Use `s.help {ctx.command}`.")
+            prefix = ctx.prefix if ctx.prefix and not ctx.prefix.startswith("<@") else DEFAULT_PREFIX
+            await ctx.send(f"Missing argument: `{error.param.name}`. Use `{prefix}help {ctx.command}`.")
         elif isinstance(error, commands.NotOwner):
             await ctx.send("Owner-only command.")
         else:
@@ -509,7 +510,8 @@ async def terminal_autopost_cmd(ctx: commands.Context, target: Optional[str] = N
         return
     digits = re.sub(r"\D", "", target)
     if not digits:
-        await ctx.send("Usage: `s.terminal_autopost [on|off|#channel|status]`")
+        prefix = ctx.prefix if ctx.prefix and not ctx.prefix.startswith("<@") else DEFAULT_PREFIX
+        await ctx.send(f"Usage: `{prefix}terminal_autopost [on|off|#channel|status]`")
         return
     await db.set_guild_setting(0, "terminal_channel_id", digits)
     await db.set_guild_setting(0, "terminal_autopost", "1")

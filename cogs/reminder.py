@@ -3,6 +3,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 from datetime import datetime, timedelta, timezone
+from config import DEFAULT_PREFIX
 
 from database.database import db
 
@@ -124,7 +125,7 @@ class ReminderCog(commands.Cog):
         changes = (await cursor.fetchone())[0]
 
         if changes == 0:
-            await ctx.send(f"❌ No reminder found with ID `{reminder_id}`. Use `s.reminders` to list your IDs.")
+            await ctx.send(f"❌ No reminder found with ID `{reminder_id}`. Use `{DEFAULT_PREFIX}reminders` to list your IDs.")
         else:
             await ctx.send(f"✅ Reminder ID `{reminder_id}` removed.")
 

@@ -3,6 +3,7 @@ from discord import app_commands
 from discord.ext import commands
 from datetime import datetime
 from typing import Optional
+from config import DEFAULT_PREFIX
 
 MOD_PERMS = {
     "ban_members",
@@ -129,9 +130,9 @@ def _usage(cmd) -> str:
     if isinstance(cmd, commands.Command) and cmd.signature:
         sig = f" {cmd.signature}"
     if _is_hybrid(cmd):
-        return f"Usage: `s.{cmd.name}{sig}` / `/{cmd.name}{sig}`"
+        return f"Usage: `{DEFAULT_PREFIX}{cmd.name}{sig}` / `/{cmd.name}{sig}`"
     if isinstance(cmd, commands.Command):
-        return f"Usage: `s.{cmd.name}{sig}`"
+        return f"Usage: `{DEFAULT_PREFIX}{cmd.name}{sig}`"
     return f"Usage: `/{cmd.name}`"
 
 
@@ -266,9 +267,9 @@ def make_embed(bot: commands.Bot, page: dict, mod_only: bool, index: int, total:
     if len(embed.description) > 4090:
         embed.description = embed.description[:4087] + "..."
 
-    mod_note = " • s.modhelp for staff" if not mod_only else " • s.help for user commands"
+    mod_note = f" • {DEFAULT_PREFIX}modhelp for staff" if not mod_only else f" • {DEFAULT_PREFIX}help for user commands"
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    embed.set_footer(text=f"Page {index + 1}/{total} • s.help  {mod_note} • {now}")
+    embed.set_footer(text=f"Page {index + 1}/{total} • {DEFAULT_PREFIX}help  {mod_note} • {now}")
     return embed
 
 
@@ -365,7 +366,7 @@ class Help(commands.Cog):
             sig = f" {cmd.signature}"
         embed.add_field(
             name="Usage",
-            value=f"`s.{cmd.name}{sig}`",
+            value=f"`{DEFAULT_PREFIX}{cmd.name}{sig}`",
             inline=False,
         )
 
@@ -383,7 +384,7 @@ class Help(commands.Cog):
             embed.set_author(name=self.bot.user.name, icon_url=self.bot.user.display_avatar.url)
 
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
-        embed.set_footer(text=f"s.help {cmd.name} • {now}")
+        embed.set_footer(text=f"{DEFAULT_PREFIX}help {cmd.name} • {now}")
         return embed
 
     async def _show(self, target, mod_only: bool, command: Optional[str] = None, page: Optional[int] = None):
@@ -402,7 +403,7 @@ class Help(commands.Cog):
 
             is_mod, is_owner = _check_flags(cmd, cmd.name)
             if mod_only and not (is_mod or is_owner):
-                content = f"`{cmd.name}` is not a moderator command. Use `s.help {cmd.name}` instead."
+                content = f"`{cmd.name}` is not a moderator command. Use `{DEFAULT_PREFIX}help {cmd.name}` instead."
                 if isinstance(target, discord.Interaction):
                     if target.response.is_done():
                         await target.followup.send(content, ephemeral=True)
@@ -448,11 +449,11 @@ class Help(commands.Cog):
             msg = await target.send(embed=embed, view=view)
         view.message = msg
 
-    @commands.hybrid_command(name="help", description="Show paginated help, or details for a specific command (s.help <command>)")
+    @commands.hybrid_command(name="help", description=f"Show paginated help, or details for a specific command ({DEFAULT_PREFIX}help <command>)")
     async def help_cmd(self, ctx: commands.Context, command: Optional[str] = None, page: Optional[int] = None):
         await self._show(ctx, False, command, page)
 
-    @commands.hybrid_command(name="modhelp", aliases=["mhelp"], description="Show paginated mod help, or details for a specific mod command (s.modhelp <command>)")
+    @commands.hybrid_command(name="modhelp", aliases=["mhelp"], description=f"Show paginated mod help, or details for a specific mod command ({DEFAULT_PREFIX}modhelp <command>)")
     async def modhelp_cmd(self, ctx: commands.Context, command: Optional[str] = None, page: Optional[int] = None):
         await self._show(ctx, True, command, page)
 

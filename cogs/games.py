@@ -4,6 +4,7 @@ import json
 import random
 from pathlib import Path
 from typing import Literal, Optional
+from config import DEFAULT_PREFIX
 
 import aiohttp
 import discord
@@ -260,7 +261,7 @@ class Games(commands.Cog):
             description=f"{HANGMAN_STAGES[0]}\n**Word:** `{self._display_word(target, set())}`\nWrong: `0/6`",
             color=discord.Color.blue(),
         )
-        embed.set_footer(text="Guess with /hangman_guess <letter> or s.hg <letter>")
+        embed.set_footer(text=f"Guess with /hangman_guess <letter> or {DEFAULT_PREFIX}hg <letter>")
         await ctx.send(embed=embed)
 
     @commands.hybrid_command(name="hangman_guess", aliases=["hg", "hguess"], description="Guess a letter in your active hangman game")
@@ -338,7 +339,7 @@ class Games(commands.Cog):
     async def guess(self, ctx: commands.Context):
         key = self._game_key(ctx)
         self.guess_games[key] = {"target": random.randint(1, 100), "guesses": 0}
-        await ctx.send("🎲 I'm thinking of a number between **1 and 100**! Guess with `/guess_check <number>` or `s.gc <number>`.")
+        await ctx.send(f"🎲 I'm thinking of a number between **1 and 100**! Guess with `/guess_check <number>` or `{DEFAULT_PREFIX}gc <number>`.")
 
     @commands.hybrid_command(name="guess_check", aliases=["gc"], description="Submit a number guess (1-100)")
     async def guess_check(self, ctx: commands.Context, number: int):
