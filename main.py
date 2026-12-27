@@ -1,3 +1,4 @@
+import difflib
 import io
 import logging
 import os
@@ -322,8 +323,60 @@ class SoulWorkerBot(commands.Bot):
         await db.close()
         await super().close()
 
+    async def _suggest_commands(self, ctx: commands.Context, invoked: str) -> List[str]:
+        """Return up to 3 canonical command names matching a mistyped prefix command."""
+        is_owner = ctx.author.id in OWNER_IDS
+        alias_to_canonical: dict[str, str] = {}
+        for cmd in self.commands:
+            if cmd.hidden and not is_owner:
+                continue
+            alias_to_canonical[cmd.name.lower()] = cmd.name
+            for alias in cmd.aliases:
+                alias_to_canonical.setdefault(alias.lower(), cmd.name)
+
+        if ctx.guild and db._conn is not None:
+            async with db._conn.execute(
+                "SELECT key FROM guild_settings WHERE guild_id=? AND key LIKE 'custom_cmd:%'",
+                (ctx.guild.id,),
+            ) as cursor:
+                for row in await cursor.fetchall():
+                    trig = row["key"].split(":", 1)[1].lower()
+                    alias_to_canonical.setdefault(trig, trig)
+
+        candidates = list(alias_to_canonical.keys())
+        raw_matches = difflib.get_close_matches(invoked, candidates, n=5, cutoff=0.65)
+        if not raw_matches:
+            raw_matches = [c for c in candidates if c.startswith(invoked) or invoked in c][:5]
+
+        suggestions: List[str] = []
+        for match in raw_matches:
+            canon = alias_to_canonical[match]
+            if canon not in suggestions:
+                suggestions.append(canon)
+            if len(suggestions) == 3:
+                break
+        return suggestions
+
     async def on_command_error(self, ctx, error):
         if isinstance(error, commands.CommandNotFound):
+            invoked = (ctx.invoked_with or "").strip().lower()
+            if not invoked or not any(ch.isalnum() for ch in invoked) or invoked.startswith("."):
+                return
+            if ctx.guild and db._conn is not None:
+                if await db.get_guild_setting(ctx.guild.id, f"custom_cmd:{invoked}"):
+                    return
+            used_prefix = ctx.prefix if ctx.prefix and not ctx.prefix.startswith("<@") else DEFAULT_PREFIXES[0]
+            suggestions = await self._suggest_commands(ctx, invoked)
+            if suggestions:
+                formatted = ", ".join(f"`{used_prefix}{name}`" for name in suggestions)
+                await ctx.send(
+                    f"Unknown command `{used_prefix}{invoked}`. Did you mean {formatted}?\n"
+                    f"Use `{used_prefix}help` to list all commands."
+                )
+            else:
+                await ctx.send(
+                    f"Unknown command `{used_prefix}{invoked}`. Use `{used_prefix}help` to see available commands."
+                )
             return
         if isinstance(error, commands.MissingPermissions):
             await ctx.send("You don't have permission to use this command.")
