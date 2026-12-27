@@ -155,7 +155,7 @@ class SoulWorkerBot(commands.Bot):
         logger.info(f"Extensions loaded: {loaded} succeeded, {failed} failed.")
 
     async def on_ready(self):
-        logger.info(f"Catherine is online as {self.user} (ID: {self.user.id})")
+        logger.info(f"Bot is online as {self.user} (ID: {self.user.id})")
         logger.info(f"Connected to {len(self.guilds)} guild(s)")
         if not self.status_monitor.is_running():
             self.status_monitor.start()
@@ -255,7 +255,7 @@ async def logs_slash(interaction: discord.Interaction, count: str = "1"):
     if err:
         await interaction.response.send_message(err, ephemeral=True)
         return
-    embed = discord.Embed(title="Catherine Logs", color=discord.Color.dark_embed())
+    embed = discord.Embed(title=f"{bot.user.name} Logs", color=discord.Color.dark_embed())
     for i, line in enumerate(lines[:10], 1):
         embed.add_field(name=f"Log {i}", value=(line or "(empty)")[:1024], inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -278,7 +278,7 @@ async def ping_prefix(ctx):
 @bot.command(name="mode", hidden=True)
 @commands.is_owner()
 async def mode_prefix(ctx, value: int):
-    """Set Catherine's personality suffix mode (0: none, 1: '~', 2: ' nya')."""
+    """Set the bot's personality suffix mode (0: none, 1: '~', 2: ' nya')."""
     if not ctx.guild:
         await ctx.send("Run this command in a server.")
         return
@@ -359,7 +359,7 @@ async def logs_prefix(ctx, count: str = "1"):
     if err:
         await ctx.send(err, delete_after=5)
         return
-    embed = discord.Embed(title="Catherine Logs", color=discord.Color.dark_embed())
+    embed = discord.Embed(title=f"{bot.user.name} Logs", color=discord.Color.dark_embed())
     for i, line in enumerate(lines[:10], 1):
         embed.add_field(name=f"Log {i}", value=(line or "(empty)")[:1024], inline=False)
     await ctx.send(embed=embed, delete_after=120)

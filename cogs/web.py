@@ -16,7 +16,7 @@ class Web(commands.Cog):
 
     WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
     HEADERS = {
-        "User-Agent": "CatherineBot/2.0 (https://github.com/KuroAmd/catherine; discord.py)",
+        "User-Agent": "DiscordBot/2.0 (discord.py)",
         "Accept-Encoding": "gzip, deflate",
     }
 

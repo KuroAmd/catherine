@@ -118,14 +118,15 @@ class Roleplay(commands.Cog):
         else:
             embed.description = f"Couldn't fetch a GIF for `{action}` right now. Try again later."
         now = datetime.datetime.now(datetime.timezone.utc)
+        bot_name = self.bot.user.display_name if self.bot.user else "Bot"
         embed.set_footer(
-            text=f"Catherine RP • {now.strftime('%Y-%m-%d %H:%M UTC')}",
+            text=f"{bot_name} RP • {now.strftime('%Y-%m-%d %H:%M UTC')}",
             icon_url=author.display_avatar.url,
         )
         await ctx.send(embed=embed)
 
     @commands.hybrid_command(name="say", aliases=["repeat"], description="Repeat a message")
-    @app_commands.describe(message="Text for Catherine to say")
+    @app_commands.describe(message="Text for the bot to say")
     async def say(self, ctx: commands.Context, *, message: str):
         await ctx.send(message)
 

@@ -232,7 +232,7 @@ def make_embed(bot: commands.Bot, page: dict, mod_only: bool, index: int, total:
     embed = discord.Embed(title=title, description="\n".join(desc_parts), color=color)
 
     if bot.user:
-        embed.set_author(name="Catherine", icon_url=bot.user.display_avatar.url)
+        embed.set_author(name=bot.user.name, icon_url=bot.user.display_avatar.url)
 
     body = _format_book_page(page["entries"])
     embed.description = (embed.description or "") + ("\n" if embed.description else "") + body
@@ -353,7 +353,7 @@ class Help(commands.Cog):
             embed.add_field(name="Restriction", value="🛡️ Moderator/Admin", inline=True)
 
         if self.bot.user:
-            embed.set_author(name="Catherine", icon_url=self.bot.user.display_avatar.url)
+            embed.set_author(name=self.bot.user.name, icon_url=self.bot.user.display_avatar.url)
 
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         embed.set_footer(text=f"s.help {cmd.name} • {now}")

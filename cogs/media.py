@@ -15,7 +15,7 @@ class Media(commands.Cog):
     CAT_API = "https://api.thecatapi.com/v1/images/search"
     DOG_API = "https://dog.ceo/api/breeds/image/random"
     ANIMALS = ("dog", "cat", "panda", "fox", "bird", "koala", "kangaroo", "red_panda", "raccoon")
-    HEADERS = {"Accept-Encoding": "gzip, deflate", "User-Agent": "CatherineBot/2.0 (discord.py)"}
+    HEADERS = {"Accept-Encoding": "gzip, deflate", "User-Agent": "DiscordBot/2.0 (discord.py)"}
 
     def __init__(self, bot):
         self.bot = bot

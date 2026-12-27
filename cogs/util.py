@@ -164,7 +164,7 @@ class Utility(commands.Cog):
         perms = discord.Permissions(administrator=True) if admin else discord.Permissions.none()
         url = discord.utils.oauth_url(self.bot.user.id, permissions=perms, scopes=("bot", "applications.commands"))
         embed = discord.Embed(
-            title="Invite Catherine to a server~",
+            title=f"Invite {self.bot.user.name} to a server~",
             description=f"[Click here to invite me]({url})",
             url=url,
             color=discord.Color.gold(),
